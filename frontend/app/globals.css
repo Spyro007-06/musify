@@ -13,6 +13,15 @@
 html,
 body {
   overscroll-behavior-y: none;
+  /* No grey/blue flash on every tap (iOS Safari, Android Chrome); buttons have their own pressed states. */
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* iOS zooms the page into any focused field under 16px and doesn't zoom back. */
+@media (pointer: coarse) {
+  input, textarea, select {
+    font-size: 16px !important;
+  }
 }
 
 body {

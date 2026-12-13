@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Volume2, Volume1, VolumeX } from 'lucide-react';
 import { usePlayerStore } from '@/stores/player-store';
+import { getAudioEngine } from '@/lib/audio/audio-engine';
 import { cn } from '@/lib/utils/cn';
 
 export interface PlayerVolumeProps {
@@ -15,6 +16,9 @@ export function PlayerVolume({ className, sliderWidth = 'w-24' }: PlayerVolumePr
   const isMuted = usePlayerStore((s) => s.isMuted);
   const setVolume = usePlayerStore((s) => s.setVolume);
   const toggleMute = usePlayerStore((s) => s.toggleMute);
+  // iOS ignores audio.volume (hardware buttons only), so the slider would do nothing there.
+  const [canSetVolume, setCanSetVolume] = React.useState(true);
+  React.useEffect(() => setCanSetVolume(getAudioEngine().supportsCrossfade()), []);
 
   const effectiveVolume = isMuted ? 0 : volume;
 
@@ -34,6 +38,8 @@ export function PlayerVolume({ className, sliderWidth = 'w-24' }: PlayerVolumePr
 
   const VolumeIcon = effectiveVolume === 0 ? VolumeX : effectiveVolume < 0.5 ? Volume1 : Volume2;
   const volumePercent = Math.round(effectiveVolume * 100);
+
+  if (!canSetVolume) return null;
 
   return (
     <div className={cn('flex items-center gap-2 group select-none', className)}>
