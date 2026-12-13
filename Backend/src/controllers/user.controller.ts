@@ -53,6 +53,17 @@ export class UserController {
     }
   }
 
+  public static async getWrapped(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const authReq = req as AuthenticatedRequest;
+      const { year, tzOffset } = req.query as { year?: string | number; tzOffset?: string | number };
+      const stats = await StatsService.getYearInReview(authReq.user.id, year ? Number(year) : undefined, Number(tzOffset) || 0);
+      sendSuccess({ res, statusCode: HTTP_STATUS.OK, message: 'Year in review retrieved successfully.', data: stats });
+    } catch (error) {
+      next(error);
+    }
+  }
+
   public static async getMood(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const authReq = req as AuthenticatedRequest;
