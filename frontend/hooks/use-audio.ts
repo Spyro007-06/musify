@@ -7,22 +7,14 @@ import imageLoader from '@/lib/image-loader';
 
 /**
  * useAudio wires the singleton AudioEngine to the Zustand player store.
- * It should be mounted once at the top level of the player (in GlobalPlayer).
+ * It is mounted once, by AudioEngineManager in AppProviders.
  */
 export function useAudio() {
   const isInitialized = useRef(false);
 
-  const {
-    setCurrentTime,
-    setDuration,
-    setIsPlaying,
-    setError,
-    nextTrack,
-  } = usePlayerStore();
-
+  // Only the track re-renders this hook; time/duration are followed via
+  // subscribe below so the 4×/sec timeupdate doesn't re-render the provider.
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const duration = usePlayerStore((s) => s.duration);
-  const currentTime = usePlayerStore((s) => s.currentTime);
 
   // Keep the OS/lock-screen/hardware media widget (the screenshot's
   // "device player") in sync — without this it falls back to a generic
@@ -51,17 +43,23 @@ export function useAudio() {
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    if (!duration || !isFinite(duration)) return;
-    try {
-      navigator.mediaSession.setPositionState({
-        duration,
-        playbackRate: 1,
-        position: Math.min(currentTime, duration),
-      });
-    } catch {
-      // Some browsers throw if position/duration are momentarily out of sync mid-track-change.
-    }
-  }, [duration, currentTime]);
+    return usePlayerStore.subscribe(({ duration, currentTime }, prev) => {
+      if (duration === prev.duration && currentTime === prev.currentTime) return;
+      // Re-assert from the element actually playing: a play/pause event missed in the
+      // background (or a gapless switch to the other element) left iOS showing "paused".
+      navigator.mediaSession.playbackState = getAudioEngine().isPaused() ? 'paused' : 'playing';
+      if (!duration || !isFinite(duration)) return;
+      try {
+        navigator.mediaSession.setPositionState({
+          duration,
+          playbackRate: 1,
+          position: Math.min(currentTime, duration),
+        });
+      } catch {
+        // Some browsers throw if position/duration are momentarily out of sync mid-track-change.
+      }
+    });
+  }, []);
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
@@ -100,6 +98,7 @@ export function useAudio() {
   useEffect(() => {
     if (isInitialized.current) return;
     isInitialized.current = true;
+    const { setCurrentTime, setDuration, setIsPlaying, setError, nextTrack } = usePlayerStore.getState();
 
     const engine = getAudioEngine({
       onTimeUpdate: (time) => {
@@ -133,5 +132,5 @@ export function useAudio() {
     return () => {
       // Keep persistent audio engine across soft navigation, but release listeners if destroyed
     };
-  }, [setCurrentTime, setDuration, setIsPlaying, setError, nextTrack]);
+  }, []);
 }

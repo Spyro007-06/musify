@@ -15,12 +15,18 @@ import { DownloadIcon, useDownloadTrack, useIsDownloaded } from '@/hooks/use-dow
 import { toast } from '@/stores/toast-store';
 import { cn } from '@/lib/utils/cn';
 
+// Its own component so the per-tick time update re-renders only this bar.
+function MobileProgressFill() {
+  const percent = usePlayerStore((s) =>
+    s.duration > 0 ? Math.min(100, Math.max(0, (s.currentTime / s.duration) * 100)) : 0
+  );
+  return <div className="h-full bg-brand-500 transition-[width]" style={{ width: `${percent}%` }} />;
+}
+
 export function MiniPlayer() {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const isLoading = usePlayerStore((s) => s.isLoading);
-  const currentTime = usePlayerStore((s) => s.currentTime);
-  const duration = usePlayerStore((s) => s.duration);
   const error = usePlayerStore((s) => s.error);
   const isQueueOpen = usePlayerStore((s) => s.isQueueOpen);
   // Songs still to come: your queued ones plus the rest of the context.
@@ -62,7 +68,6 @@ export function MiniPlayer() {
 
   const artwork = currentTrack?.artwork;
   const artists = currentTrack?.artists?.map((a) => a.name).join(', ') || 'Unknown Artist';
-  const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
 
   return (
     <>
@@ -79,10 +84,7 @@ export function MiniPlayer() {
             height and were getting clipped to invisible here). Tapping
             the row already opens the expanded player's full seek bar. */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-neutral-700/80">
-          <div
-            className="h-full bg-brand-500 transition-[width]"
-            style={{ width: `${progressPercent}%` }}
-          />
+          <MobileProgressFill />
         </div>
 
         {/* Track info (Click opens expanded player) */}

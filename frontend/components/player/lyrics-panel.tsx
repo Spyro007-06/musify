@@ -25,7 +25,6 @@ const NON_LATIN = /[^\p{Script=Latin}\p{N}\p{P}\p{S}\s]/u;
  */
 export function LyricsPanel({ className }: { className?: string }) {
   const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const currentTime = usePlayerStore((s) => s.currentTime);
   const seek = usePlayerStore((s) => s.seek);
   const { data: lyrics, isLoading, isError, refetch } = useLyrics(currentTrack?.id);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
@@ -49,10 +48,12 @@ export function LyricsPanel({ className }: { className?: string }) {
     const meaning = shown === 'meaning' ? translated?.[i]?.meaning : '';
     return meaning && meaning.trim().toLowerCase() !== lines[i].text.trim().toLowerCase() ? meaning : '';
   };
-  let active = -1;
-  if (synced) {
-    for (let i = 0; i < lines.length && (lines[i].time ?? Infinity) <= currentTime + LEAD_SECONDS; i++) active = i;
-  }
+  // Selects the line index, not the time, so this re-renders once per line instead of every tick.
+  const active = usePlayerStore((s) => {
+    let a = -1;
+    if (synced) for (let i = 0; i < lines.length && (lines[i].time ?? Infinity) <= s.currentTime + LEAD_SECONDS; i++) a = i;
+    return a;
+  });
 
   React.useEffect(() => {
     const container = containerRef.current;

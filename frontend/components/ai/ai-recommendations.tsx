@@ -242,7 +242,10 @@ export function AiRecommendations({ className }: { className?: string }) {
 
 function AIRecommendationCard({ item }: { item: AIRecommendationItem }) {
   const { data: track, isLoading: isTrackLoading } = useTrack(item.trackId);
-  const { currentTrack, isPlaying, playTrack, togglePlay } = usePlayerStore();
+  const currentTrack = usePlayerStore((s) => s.currentTrack);
+  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const playTrack = usePlayerStore((s) => s.playTrack);
+  const togglePlay = usePlayerStore((s) => s.togglePlay);
 
   const matchPercentage = Math.round(item.score * 100);
   const isCurrent = track ? currentTrack?.id === track.id : false;

@@ -207,7 +207,7 @@ function SignupForm() {
 
 export default function SignupPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center auth-backdrop px-4 py-10 text-neutral-50">
+    <div className="flex min-h-dvh items-center justify-center auth-backdrop px-4 py-10 text-neutral-50">
       <Suspense fallback={<div className="text-neutral-500 text-sm">Loading...</div>}>
         <SignupForm />
       </Suspense>
