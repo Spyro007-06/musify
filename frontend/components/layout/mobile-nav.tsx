@@ -30,7 +30,7 @@ export function MobileNav({ className }: { className?: string }) {
             href={item.href}
             aria-current={isActive ? 'page' : undefined}
             className={cn(
-              'flex flex-1 flex-col items-center justify-center py-1 text-[10px] font-medium transition-colors',
+              'flex flex-1 flex-col items-center justify-center py-1 text-xs font-medium transition-colors',
               isActive
                 ? 'text-brand-300 font-semibold'
                 : 'text-neutral-400 hover:text-neutral-200'
