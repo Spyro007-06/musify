@@ -20,6 +20,15 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
 
     previouslyFocused.current = document.activeElement as HTMLElement | null;
 
+    // Move focus inside on open (after mount and any autoFocus field), so keyboard and
+    // screen-reader users aren't left on the page behind the modal.
+    const enter = requestAnimationFrame(() => {
+      const container = containerRef.current;
+      if (!container || container.contains(document.activeElement)) return;
+      const first = Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find((el) => el.offsetParent !== null);
+      first?.focus();
+    });
+
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Tab' || !containerRef.current) return;
 
@@ -45,6 +54,7 @@ export function useFocusTrap<T extends HTMLElement>(active: boolean) {
 
     document.addEventListener('keydown', handleKeyDown);
     return () => {
+      cancelAnimationFrame(enter);
       document.removeEventListener('keydown', handleKeyDown);
       previouslyFocused.current?.focus?.();
     };

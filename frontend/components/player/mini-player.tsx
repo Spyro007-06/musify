@@ -225,7 +225,7 @@ export function MiniPlayer() {
               </div>
               <div>
                 <p className="text-xs font-medium text-neutral-400">MUSIFY Player</p>
-                <p className="text-[11px] text-neutral-600">Choose a track to play</p>
+                <p className="text-[11px] text-neutral-500">Choose a track to play</p>
               </div>
             </div>
           )}

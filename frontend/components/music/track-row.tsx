@@ -338,7 +338,7 @@ export function TrackRow({
           </button>
 
           {/* Duration */}
-          <span className="text-xs text-neutral-400 font-variant-numeric tabular-nums w-10 text-right">
+          <span className="hidden sm:inline text-xs text-neutral-400 font-variant-numeric tabular-nums w-10 text-right">
             {formatDuration(durationSecs)}
           </span>
         </div>

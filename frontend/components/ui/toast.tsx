@@ -33,7 +33,7 @@ function Toast({ toast }: { toast: ToastItem }) {
 
   return (
     <div
-      role="status"
+      role={toast.variant === 'danger' ? 'alert' : 'status'}
       className={cn(
         'pointer-events-auto flex items-start gap-2.5 rounded-xl border bg-neutral-900/95 px-4 py-3 text-xs text-white shadow-2xl backdrop-blur-md',
         'animate-in fade-in slide-in-from-bottom-2 duration-200',
@@ -49,7 +49,7 @@ function Toast({ toast }: { toast: ToastItem }) {
             toast.action!.onClick();
             dismiss(toast.id);
           }}
-          className="shrink-0 rounded px-1.5 text-xs font-bold text-brand-400 hover:text-brand-300 transition-colors"
+          className="relative before:absolute before:-inset-y-2.5 before:-inset-x-1 before:content-[''] shrink-0 rounded px-1.5 text-xs font-bold text-brand-400 hover:text-brand-300 transition-colors"
         >
           {toast.action.label}
         </button>
@@ -58,7 +58,7 @@ function Toast({ toast }: { toast: ToastItem }) {
         type="button"
         onClick={() => dismiss(toast.id)}
         aria-label="Dismiss notification"
-        className="shrink-0 rounded p-0.5 text-neutral-400 hover:text-white transition-colors"
+        className="relative before:absolute before:-inset-2.5 before:content-[''] shrink-0 rounded p-0.5 text-neutral-400 hover:text-white transition-colors"
       >
         <X className="h-3.5 w-3.5" />
       </button>
