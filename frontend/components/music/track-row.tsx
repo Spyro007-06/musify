@@ -210,7 +210,7 @@ export function TrackRow({
             onClick={handleAddToQueueClick}
             aria-label={`Add ${track.title} to queue`}
             title="Add to queue"
-            className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']"
+            className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']"
           >
             <ListEnd className="h-4 w-4" />
           </button>
@@ -219,7 +219,7 @@ export function TrackRow({
             type="button"
             onClick={handleAddToPlaylistClick}
             aria-label={`Add ${track.title} to playlist`}
-            className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']"
+            className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']"
           >
             <ListPlus className="h-4 w-4" />
           </button>
@@ -229,7 +229,7 @@ export function TrackRow({
             onClick={handleDownloadClick}
             aria-label={isDownloaded ? `Download ${track.title} (saved in Musify)` : `Download ${track.title}`}
             className={cn(
-              "relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']",
+              "relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']",
               isDownloaded && 'sm:opacity-100' // a saved song shows its check without hovering
             )}
           >
@@ -241,7 +241,7 @@ export function TrackRow({
               type="button"
               onClick={handleRemoveClick}
               aria-label={`Remove ${track.title} from playlist`}
-              className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 hover:text-danger-400 hover:bg-danger-950/30 transition-all before:absolute before:-inset-1.5 before:content-['']"
+              className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100 hover:text-danger-400 hover:bg-danger-950/30 transition-all before:absolute before:-inset-1.5 before:content-['']"
             >
               <Trash2 className="h-4 w-4" />
             </button>
@@ -331,7 +331,7 @@ export function TrackRow({
               "relative flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 hover:text-white transition-colors disabled:opacity-50 before:absolute before:-inset-1.5 before:content-['']",
               isLiked
                 ? 'text-brand-500 hover:text-brand-400 opacity-100'
-                : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
+                : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100'
             )}
           >
             <Heart className={cn('h-4 w-4', isLiked && 'fill-current')} />

@@ -123,6 +123,8 @@ export class SaavnService {
       }));
     }
 
+    // JioSaavn sometimes lists an artist with a blank name, which showed as ", Kabilan, …".
+    trackArtists = trackArtists.filter((a) => a.name);
     if (trackArtists.length === 0) {
       trackArtists = [{ id: 'unknown-artist', name: 'Unknown Artist' }];
     }

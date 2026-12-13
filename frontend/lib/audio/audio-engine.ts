@@ -106,7 +106,7 @@ export class AudioEngine {
 
     const prime = () => {
       for (const el of this.elements) {
-        if (el.src) continue;
+        if (el.src || !this.usesStandby(el)) continue;
         el.src = SILENT_WAV;
         el.play()
           .then(() => {
@@ -125,6 +125,16 @@ export class AudioEngine {
 
   private get standby(): HTMLAudioElement | null {
     return this.elements[1 - this.activeIndex] ?? null;
+  }
+
+  /**
+   * iOS (volume not settable) plays everything on one element: its lock screen
+   * follows the element it first saw play, so after a switch to the standby it
+   * showed "paused" while music played. Crossfade is already off there, and an
+   * element that already played may change song in the background.
+   */
+  private usesStandby(el?: HTMLAudioElement): boolean {
+    return this.volumeIsSettable || el === this.audio;
   }
 
   public updateEvents(events: AudioEngineEvents) {
@@ -212,7 +222,7 @@ export class AudioEngine {
    */
   public preload(src: string, force = false) {
     const standby = this.standby;
-    if (!standby || this.fade || src === this.currentSrc || src === this.preloadedSrc) return;
+    if (!standby || !this.usesStandby() || this.fade || src === this.currentSrc || src === this.preloadedSrc) return;
     // Downloading the next song while this one still is splits the
     // bandwidth, and on a slow connection the playing song stutters.
     if (!force && !this.activeFullyBuffered()) return;

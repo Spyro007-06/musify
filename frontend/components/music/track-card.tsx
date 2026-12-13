@@ -100,7 +100,7 @@ export function TrackCard({ track, onPlay, className }: TrackCardProps) {
             'hover:scale-105 active:scale-95 transition-all duration-300 z-10',
             isCurrentTrack
               ? 'opacity-100 translate-y-0'
-              : 'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0'
+              : 'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:translate-y-0'
           )}
         >
           {isTrackPlaying ? (

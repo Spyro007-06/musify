@@ -39,7 +39,12 @@ export function ImageWithFallback({
   // absolute URL or root-relative path — and JioSaavn occasionally returns
   // junk like an HTML error page as an image URL.
   // (data: URLs are legit — uploaded avatars are stored that way.)
-  const isUsableSrc = !!src && (src.startsWith('/') || /^(https?:\/\/|data:image\/)/.test(src));
+  // JioSaavn's stand-ins for a missing photo (e.g. _i/3.0/artist-default-music.png, a bright
+  // white circle) get our own dark placeholder instead.
+  const isUsableSrc =
+    !!src &&
+    (src.startsWith('/') || /^(https?:\/\/|data:image\/)/.test(src)) &&
+    !/jiosaavn\.com\/_i\/3\.0\/[^/]*default/.test(src);
 
   if (!isUsableSrc || error) {
     return (

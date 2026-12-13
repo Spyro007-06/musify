@@ -315,7 +315,7 @@ function AIRecommendationCard({ item }: { item: AIRecommendationItem }) {
                 aria-label={isPlayingThis ? 'Pause track' : 'Play track'}
                 className={cn(
                   'absolute inset-0 flex items-center justify-center bg-black/50 text-white transition-opacity',
-                  isPlayingThis ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
+                  isPlayingThis ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
                 )}
               >
                 {isPlayingThis ? (
