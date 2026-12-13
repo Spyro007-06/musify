@@ -56,7 +56,7 @@ export function AlbumCard({ album, onPlay, className }: AlbumCardProps) {
             className={cn(
               'absolute bottom-2.5 right-2.5 flex h-11 w-11 items-center justify-center rounded-full',
               'bg-brand-500 text-black shadow-lg shadow-brand-950/60',
-              'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0',
+              'opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 group-focus-within:opacity-100 group-focus-within:translate-y-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:translate-y-0',
               'hover:scale-105 active:scale-95 transition-all duration-300 z-10'
             )}
           >

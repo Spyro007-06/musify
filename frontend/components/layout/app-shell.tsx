@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { usePathname } from 'next/navigation';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 import { MobileNav } from './mobile-nav';
@@ -18,9 +19,24 @@ export interface AppShellProps {
 
 export function AppShell({ children, className }: AppShellProps) {
   const hasTrack = Boolean(usePlayerStore((s) => s.currentTrack));
+  const pathname = usePathname();
+  const mainRef = React.useRef<HTMLElement>(null);
+  const firstPath = React.useRef(pathname);
+
+  // After a page change, start keyboard and screen-reader users at the new page, not the old link.
+  React.useEffect(() => {
+    if (pathname !== firstPath.current) mainRef.current?.focus({ preventScroll: true });
+  }, [pathname]);
 
   return (
     <div className={cn('flex h-dvh w-full flex-col overflow-hidden bg-canvas text-neutral-50', className)}>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-brand-500 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-black"
+      >
+        Skip to content
+      </a>
+
       {/* 1. Header / Topbar */}
       <Topbar />
 
@@ -28,6 +44,7 @@ export function AppShell({ children, className }: AppShellProps) {
       <div className="flex flex-1 overflow-hidden">
         <Sidebar className="hidden md:flex shrink-0" />
         <main
+          ref={mainRef}
           role="main"
           id="main-content"
           tabIndex={-1}
