@@ -60,7 +60,9 @@ export function SearchResults({ query, results, isLoading = false, isError = fal
   React.useEffect(() => setFilter('all'), [query]);
 
   const playFromResults = (track: Track) => {
-    playFrom(`"${query}" in Search`, track, results?.tracks?.some((t) => t.id === track.id) ? results.tracks : [track]);
+    // Only the picked song: the rest of the results aren't a playlist. Your queue plays next,
+    // then recommendations (the store tops up the queue when it runs out).
+    playFrom(`"${query}" in Search`, track, [track]);
     onPick?.(recentFromTrack(track));
   };
 
