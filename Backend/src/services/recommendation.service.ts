@@ -5,6 +5,7 @@ import { logger } from '@utils/logger';
 import { dedupeById } from '@utils/dedupe';
 import { withCache } from '@utils/cache';
 import { getPrecomputedScores } from './recommendation/engine';
+import { diversifyByArtist } from './recommendation/diversify';
 import { contentBasedScore, type AffinityMaps } from './recommendation/contentBased';
 
 export class RecommendationService {
@@ -321,7 +322,7 @@ export class RecommendationService {
    */
   public static async getRecommendedSongs(userId: string, limit = 50): Promise<any[]> {
     const scored = await this.getScoredPool(userId);
-    const sorted = [...scored].sort((a, b) => b.score - a.score).map(s => s.track).slice(0, limit);
+    const sorted = diversifyByArtist([...scored].sort((a, b) => b.score - a.score).map(s => s.track), (t: any) => t.artists?.[0]?.id).slice(0, limit);
     return MusicService.populateLikes(sorted, userId);
   }
 
@@ -493,11 +494,13 @@ export class RecommendationService {
     });
     const historyTrackIds = new Set(userHistory.map((h: any) => h.trackId));
 
-    const discoveryTracks = scored
-      .filter(s => !historyTrackIds.has(s.track.id))
-      .sort((a, b) => b.score - a.score)
-      .map(s => s.track)
-      .slice(0, 30);
+    const discoveryTracks = diversifyByArtist(
+      scored
+        .filter(s => !historyTrackIds.has(s.track.id))
+        .sort((a, b) => b.score - a.score)
+        .map(s => s.track),
+      (t: any) => t.artists?.[0]?.id
+    ).slice(0, 30);
 
     return MusicService.populateLikes(discoveryTracks, userId);
   }
@@ -658,7 +661,9 @@ export class RecommendationService {
     }
 
     // 4. Continue Listening
-    const incomplete = history.filter((h: any) => h.completedSong === false);
+    // A skip is also logged as an incomplete play; a skipped song isn't one to "continue".
+    const rejectedIds = await this.getRejectedTrackIds(userId);
+    const incomplete = history.filter((h: any) => h.completedSong === false && !rejectedIds.has(h.trackId));
     if (incomplete.length > 0) {
       const incIds = Array.from(new Set(incomplete.map((h: any) => h.trackId))) as string[];
       const incTracks = await this.saavn.getTracks(incIds.slice(0, 10));
@@ -927,6 +932,7 @@ export class RecommendationService {
         prisma.genreAffinity.findMany({ where: { userId } }),
         prisma.artistAffinity.findMany({ where: { userId } }),
       ]);
+      const rejectedIds = await this.getRejectedTrackIds(userId);
 
       const precomputedMap = new Map(precomputed.map((p) => [p.trackId, p]));
       const likedIds = new Set(likes.map((l) => l.trackId));
@@ -952,6 +958,7 @@ export class RecommendationService {
       const globalTrendingIds = new Set(trendingGroups.map((g: any) => g.trackId));
 
       for (const track of candidates) {
+        if (rejectedIds.has(track.id) && !likedIds.has(track.id)) continue;
         const precomputedEntry = precomputedMap.get(track.id);
         let baseScore: number; // 0..1
         let reason: string;
@@ -1005,6 +1012,19 @@ export class RecommendationService {
     }
 
     return scored;
+  }
+
+  /**
+   * Tracks the user disliked or skipped: never offered back as a
+   * recommendation (a like still wins, see scoreCandidates). Same rule the
+   * smart queue already uses in MusicService.
+   */
+  private static async getRejectedTrackIds(userId: string): Promise<Set<string>> {
+    const [disliked, skipped] = await Promise.all([
+      prisma.dislikedSong.findMany({ where: { userId }, select: { trackId: true } }),
+      prisma.skippedSongs.findMany({ where: { userId }, select: { trackId: true } }),
+    ]);
+    return new Set([...disliked, ...skipped].map((r) => r.trackId));
   }
 
   /**

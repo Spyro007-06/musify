@@ -10,11 +10,12 @@
  * *track* from other users' behavior, so a hit-rate meaningfully above
  * chance is evidence the model is actually learning cross-user patterns.
  *
- * Usage: npm run recommendations:evaluate [-- --topK=20 --minRatings=6]
+ * Usage: npm run recommendations:evaluate [-- --topK=20 --minRatings=6 --maxPerArtist=2]
  */
 import { prisma } from '@config/database';
 import { disconnectDatabase } from '@config/database';
 import { buildRatingMatrix } from '@services/recommendation/engine';
+import { diversifyByArtist } from '@services/recommendation/diversify';
 import { buildItemRaters, recommendForUser, type ItemRaters, type RatingMatrix } from '@services/recommendation/collaborativeFiltering';
 
 const args = process.argv.slice(2);
@@ -25,6 +26,7 @@ const getArg = (name: string, fallback: number): number => {
 
 const TOP_K = getArg('topK', 20);
 const MIN_RATINGS = getArg('minRatings', 6);
+const MAX_PER_ARTIST = getArg('maxPerArtist', 2); // same cap the cron applies; 0 = off
 const HOLDOUT_FRACTION = 0.2;
 const POSITIVE_THRESHOLD = 0.3;
 const CANDIDATE_POOL_SIZE = 500;
@@ -62,7 +64,7 @@ async function main() {
     prisma.listeningHistory.findMany({
       orderBy: { timestamp: 'desc' },
       take: 20000,
-      select: { userId: true, trackId: true, completedSong: true, listenPercentage: true, numberOfReplays: true },
+      select: { userId: true, trackId: true, artistId: true, completedSong: true, listenPercentage: true, numberOfReplays: true },
     }),
     prisma.skippedSongs.findMany({
       orderBy: { timestamp: 'desc' },
@@ -75,6 +77,12 @@ async function main() {
 
   const fullMatrix = buildRatingMatrix({ listening, skips, likes, dislikes });
   const fullItemRaters = buildItemRaters(fullMatrix);
+  // Artist per track, from history rows (no Saavn call) — for the variety metrics.
+  const artistOf = new Map<string, string>();
+  listening.forEach((l) => { if (l.artistId && !artistOf.has(l.trackId)) artistOf.set(l.trackId, l.artistId); });
+  let distinctArtistsSum = 0;
+  let topArtistShareSum = 0;
+  const recommendedTracks = new Set<string>();
 
   let usersEvaluated = 0;
   let totalHits = 0;
@@ -99,8 +107,17 @@ async function main() {
     const candidatePool = new Set(selectCandidateUniverse(trainItemRaters, CANDIDATE_POOL_SIZE));
     heldOut.forEach((id) => candidatePool.add(id)); // guarantee held-out tracks are recommendable
 
-    const recommendations = recommendForUser(trainMatrix, trainItemRaters, userId, candidatePool).slice(0, TOP_K);
+    const ranked = recommendForUser(trainMatrix, trainItemRaters, userId, candidatePool);
+    const recommendations = (MAX_PER_ARTIST > 0 ? diversifyByArtist(ranked, (r) => artistOf.get(r.trackId), MAX_PER_ARTIST) : ranked).slice(0, TOP_K);
     const hits = recommendations.filter((r) => heldOutSet.has(r.trackId)).length;
+    const artistCounts = new Map<string, number>();
+    recommendations.forEach((r) => {
+      recommendedTracks.add(r.trackId);
+      const artist = artistOf.get(r.trackId) ?? `unknown:${r.trackId}`;
+      artistCounts.set(artist, (artistCounts.get(artist) ?? 0) + 1);
+    });
+    distinctArtistsSum += artistCounts.size;
+    topArtistShareSum += recommendations.length ? Math.max(...artistCounts.values()) / recommendations.length : 0;
 
     usersEvaluated += 1;
     totalHits += hits;
@@ -120,6 +137,9 @@ async function main() {
   console.log(`Precision@${TOP_K}: ${(precisionAtK * 100).toFixed(2)}%`);
   console.log(`Recall (held-out tracks recovered): ${(recall * 100).toFixed(2)}%`);
   console.log(`Hit-rate (users with >=1 held-out track recovered): ${(hitRate * 100).toFixed(2)}%`);
+  console.log(`Avg distinct artists in top ${TOP_K}: ${(distinctArtistsSum / usersEvaluated).toFixed(1)}`);
+  console.log(`Avg share of top ${TOP_K} taken by one artist: ${((topArtistShareSum / usersEvaluated) * 100).toFixed(1)}%`);
+  console.log(`Catalog coverage (distinct tracks recommended across users): ${recommendedTracks.size}`);
   console.log(`(Chance baseline for hit-rate ~= ${TOP_K} / candidate pool size, typically well under 5%.)`);
 }
 

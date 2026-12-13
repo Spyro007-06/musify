@@ -14,6 +14,7 @@ import {
   type RatingMatrix,
 } from './collaborativeFiltering';
 import { collaborativeWeight, contentBasedScore, type AffinityMaps } from './contentBased';
+import { diversifyByArtist } from './diversify';
 
 const CANDIDATE_POOL_SIZE = 500; // ponytail: fixed global candidate cap; paginate/shard by popularity if this becomes a bottleneck
 const TRACK_FETCH_CHUNK_SIZE = 50;
@@ -214,7 +215,11 @@ export async function recomputeAllUserScores(): Promise<RecomputeSummary> {
         return { trackId: cf.trackId, score: finalScore, reason };
       });
 
-      const topN = blended.sort((a, b) => b.score - a.score).slice(0, TOP_N_PER_USER);
+      // Cap per artist so one artist can't fill the stored top N (see diversify.ts).
+      const topN = diversifyByArtist(
+        blended.sort((a, b) => b.score - a.score),
+        (t) => trackMetadata.get(t.trackId)?.artists?.[0]?.id
+      ).slice(0, TOP_N_PER_USER);
 
       await prisma.$transaction([
         prisma.recommendationScores.deleteMany({ where: { userId } }),
