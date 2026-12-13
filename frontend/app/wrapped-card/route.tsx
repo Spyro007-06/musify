@@ -1,7 +1,8 @@
 import { ImageResponse } from 'next/og';
 
 /**
- * "My month on Musify": a 1080x1920 story card drawn from the stats the
+ * "My month on Musify", or with kind "slide" one slide of the year in review
+ * (Library → Your Stats → Wrapped → Share): a 1080x1920 story card drawn from the stats the
  * stats page already has, POSTed as JSON (Library → Your Stats → Share).
  * Not under /api, which next.config rewrites to the backend.
  *
@@ -32,6 +33,8 @@ export async function POST(req: Request) {
   } catch {
     return new Response('Bad request', { status: 400 });
   }
+
+  if (body.kind === 'slide') return slideCard(body, new URL(req.url).host);
 
   const month = /^\d{4}-\d{2}$/.test(str(body.month)) ? str(body.month) : new Date().toISOString().slice(0, 7);
   const [y, m] = month.split('-').map(Number);
@@ -117,6 +120,60 @@ export async function POST(req: Request) {
           </div>
           <div style={{ display: 'flex', color: MINT, fontWeight: 700 }}>{new URL(req.url).host}</div>
         </div>
+      </div>
+    ),
+    { width: 1080, height: 1920 }
+  );
+}
+
+/** One Wrapped slide: a headline number or name, a caption and up to 5 rows, sent by the slide itself. */
+function slideCard(body: Record<string, unknown>, host: string) {
+  const year = Math.min(9999, num(body.year)) || new Date().getUTCFullYear();
+  const name = str(body.name, 30);
+  const items = list(body.items).map((t) => ({ title: str(t?.title), subtitle: str(t?.subtitle, 90), image: art(t?.image), round: t?.round === true }));
+  const value = str(body.value, 40);
+
+  return new ImageResponse(
+    (
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          flexDirection: 'column',
+          padding: '96px 80px 80px',
+          background: 'linear-gradient(160deg, #102d24 0%, #0b1210 45%, #000 100%)',
+          color: '#f5f5ef',
+          fontFamily: 'sans-serif',
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 34, fontWeight: 800, letterSpacing: 6, color: MINT }}>
+          <div style={{ display: 'flex' }}>MUSIFY</div>
+          <div style={{ display: 'flex', color: '#9aad9f', letterSpacing: 2 }}>{`${name ? `${name} · ` : ''}${year} WRAPPED`}</div>
+        </div>
+        <div style={{ display: 'flex', fontSize: 40, fontWeight: 700, color: MINT, letterSpacing: 2, marginTop: 120 }}>{str(body.eyebrow).toUpperCase()}</div>
+        <div style={{ display: 'flex', fontSize: value.length > 12 ? 112 : 180, fontWeight: 800, lineHeight: 1.1, marginTop: 24 }}>{value}</div>
+        <div style={{ display: 'flex', fontSize: 48, color: '#d3ddd4', marginTop: 16 }}>{str(body.label, 80)}</div>
+        <div style={{ display: 'flex', fontSize: 36, color: '#9aad9f', marginTop: 24, lineHeight: 1.4 }}>{str(body.caption, 160)}</div>
+
+        {items.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', marginTop: 64 }}>
+            {items.map((t, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 28, marginTop: 22 }}>
+                <div style={{ display: 'flex', width: 44, fontSize: 40, fontWeight: 800, color: '#829589' }}>{i + 1}</div>
+                <div style={{ display: 'flex', width: 104, height: 104, borderRadius: t.round ? 52 : 20, background: '#15211b', overflow: 'hidden' }}>
+                  {t.image && <img src={t.image} width={104} height={104} alt="" />}
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', fontSize: 42, fontWeight: 700, ...ellipsis }}>{t.title}</div>
+                  <div style={{ display: 'flex', fontSize: 32, color: '#9aad9f', marginTop: 4, ...ellipsis }}>{t.subtitle}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 'auto', fontSize: 32, color: MINT, fontWeight: 700 }}>{host}</div>
       </div>
     ),
     { width: 1080, height: 1920 }

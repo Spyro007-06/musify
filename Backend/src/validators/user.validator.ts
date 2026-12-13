@@ -21,3 +21,14 @@ export const statsQuerySchema = z.object({
   // The listener's time zone, in minutes east of UTC (India: 330), so months start at their midnight.
   tzOffset: z.coerce.number().int().min(-720).max(840).optional(),
 });
+
+export const wrappedQuerySchema = z.object({
+  // A calendar year, up to the current one (somewhere: UTC+14 is the first to start a year).
+  year: z.coerce
+    .number()
+    .int()
+    .min(2000)
+    .refine((y) => y <= new Date(Date.now() + 14 * 3600_000).getUTCFullYear(), 'year is in the future')
+    .optional(),
+  tzOffset: z.coerce.number().int().min(-720).max(840).optional(),
+});

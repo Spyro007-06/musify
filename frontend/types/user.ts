@@ -76,5 +76,24 @@ export interface ListeningStats {
   topLanguages: { name: string; plays: number }[];
 }
 
+/** GET /user/wrapped: a year counted the way ListeningStats counts a month. */
+export interface YearInReview {
+  year: number;
+  firstListen: string | null; // YYYY-MM-DD, local
+  minutesListened: number;
+  plays: number;
+  skips: number;
+  uniqueTracks: number;
+  uniqueArtists: number;
+  newArtists: number | null; // null: no history from before the year to compare with
+  topTracks: { track: Track; plays: number }[];
+  topArtists: { id: string; name: string; image: string | null; plays: number }[];
+  topLanguages: { name: string; plays: number }[];
+  months: { month: string; minutes: number; plays: number }[];
+  peakMonth: string | null;
+  longestStreak: { days: number; start: string; end: string } | null;
+  timeOfDay: Record<'morning' | 'afternoon' | 'evening' | 'night', number>;
+}
+
 /** Ids of lib/constants/moods.ts's MOODS (the backend accepts only these). */
 export type MoodId = 'chill' | 'focus' | 'workout' | 'party' | 'sleep' | 'romance';

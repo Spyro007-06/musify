@@ -3,7 +3,7 @@ import { RecommendationController } from '@controllers/recommendation.controller
 import { UserController } from '@controllers/user.controller';
 import { authenticate } from '@middlewares/auth';
 import { validate } from '@middlewares/validate';
-import { updateProfileSchema, moodCheckInSchema, statsQuerySchema } from '@validators/user.validator';
+import { updateProfileSchema, moodCheckInSchema, statsQuerySchema, wrappedQuerySchema } from '@validators/user.validator';
 import {
   updatePreferencesSchema,
   logPlayHistorySchema,
@@ -26,6 +26,8 @@ router.post('/skip', authenticate, validate(logSkipSchema), RecommendationContro
 
 // Monthly listening stats ("Wrapped"): GET /user/stats?month=YYYY-MM (default: this month)
 router.get('/stats', authenticate, validate(statsQuerySchema, 'query'), UserController.getStats);
+// Year in review: GET /user/wrapped?year=YYYY (default: this year)
+router.get('/wrapped', authenticate, validate(wrappedQuerySchema, 'query'), UserController.getWrapped);
 
 // Mood check-in from the home screen; steers recommendations for 3 hours.
 router.get('/mood', authenticate, UserController.getMood);

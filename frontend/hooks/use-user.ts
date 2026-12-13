@@ -119,6 +119,16 @@ export function useListeningStats(month: string) {
   });
 }
 
+export function useYearInReview(year: number) {
+  const { isAuthenticated, isInitializing } = useAuthStore();
+  return useQuery({
+    queryKey: ['user', 'wrapped', year],
+    queryFn: async () => (await userApi.getYearInReview(year)).data ?? null,
+    enabled: isAuthenticated && !isInitializing,
+    staleTime: 1000 * 60 * 5,
+  });
+}
+
 export function useActiveMood() {
   const { isAuthenticated, isInitializing } = useAuthStore();
   return useQuery({

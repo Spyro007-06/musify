@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { ChartColumn, ChevronLeft, ChevronRight, Play, Compass, Share2, Loader2 } from 'lucide-react';
+import { ChartColumn, ChevronLeft, ChevronRight, Play, Compass, Share2, Loader2, Sparkles } from 'lucide-react';
 import { useListeningStats } from '@/hooks/use-user';
 import { usePlayerStore } from '@/stores/player-store';
 import { useAuthStore } from '@/stores/auth-store';
@@ -12,6 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
 import { formatNumber } from '@/lib/utils/format-number';
 import { pluralize } from '@/lib/utils/pluralize';
+import { shareCard } from '@/lib/utils/share-card';
 import { ListeningStats } from '@/types/user';
 
 /** This device's month: the backend counts months from local midnight too (tzOffset). */
@@ -73,6 +74,7 @@ export default function StatsPage() {
               </button>
               {isCurrent && <span className="text-xs text-neutral-400">So far this month</span>}
             </div>
+            <WrappedLink />
           </div>
         </div>
       </div>
@@ -119,11 +121,7 @@ function StatTile({ label, value, note }: { label: string; value: string; note?:
   );
 }
 
-/**
- * Makes the month's story card (app/wrapped-card) and opens the phone's
- * share sheet with it (Instagram, WhatsApp…); browsers that can't share
- * files save the image instead.
- */
+/** Shares the month's story card (lib/utils/share-card). */
 function ShareMonthButton({ stats, month }: { stats: ListeningStats; month: string }) {
   const name = useAuthStore((s) => s.user?.displayName || s.user?.username || '');
   const [busy, setBusy] = React.useState(false);
@@ -131,10 +129,8 @@ function ShareMonthButton({ stats, month }: { stats: ListeningStats; month: stri
   const share = async () => {
     setBusy(true);
     try {
-      const res = await fetch('/wrapped-card', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+      await shareCard(
+        {
           month,
           name,
           minutesListened: stats.minutesListened,
@@ -148,17 +144,10 @@ function ShareMonthButton({ stats, month }: { stats: ListeningStats; month: stri
           })),
           topArtists: stats.topArtists.map((a) => ({ name: a.name, image: a.image })),
           topLanguages: stats.topLanguages.map((l) => ({ name: l.name })),
-        }),
-      });
-      if (!res.ok) throw new Error(`card ${res.status}`);
-      const file = new File([await res.blob()], `musify-${month}.png`, { type: 'image/png' });
-      if (navigator.canShare?.({ files: [file] })) {
-        await navigator.share({ files: [file], title: `My ${monthLabel(month)} on Musify` });
-      } else {
-        const url = URL.createObjectURL(file);
-        Object.assign(document.createElement('a'), { href: url, download: file.name }).click();
-        setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      }
+        },
+        `musify-${month}.png`,
+        `My ${monthLabel(month)} on Musify`
+      );
     } catch (err) {
       // Closing the share sheet isn't an error.
       if ((err as Error)?.name !== 'AbortError') toast.error("Couldn't make your card. Try again.");
@@ -284,6 +273,18 @@ function StatsBody({ stats, month }: { stats: ListeningStats; month: string }) {
         </section>
       )}
     </div>
+  );
+}
+
+function WrappedLink() {
+  return (
+    <Link
+      href="/library/wrapped"
+      className="inline-flex items-center gap-2 rounded-full border border-brand-500/30 bg-brand-500/10 px-5 py-2.5 text-sm font-semibold text-brand-300 transition-colors hover:bg-brand-500/20"
+    >
+      <Sparkles className="h-4 w-4" />
+      <span>Your {new Date().getFullYear()} Wrapped</span>
+    </Link>
   );
 }
 

@@ -1,6 +1,6 @@
 import { apiClient } from './client';
 import { ApiResponse } from '@/types/api';
-import { User, UpdateProfileRequest, UserPreferences, ListeningStats, MoodId } from '@/types/user';
+import { User, UpdateProfileRequest, UserPreferences, ListeningStats, YearInReview, MoodId } from '@/types/user';
 
 export type { UserPreferences, UpdateProfileRequest };
 
@@ -35,6 +35,13 @@ export async function getListeningStats(month?: string): Promise<ApiResponse<Lis
   return apiClient.get<ListeningStats>(`/user/stats?${params}`);
 }
 
+/** year omitted = this year, from this device's midnight on 1 January (tzOffset, as above). */
+export async function getYearInReview(year?: number): Promise<ApiResponse<YearInReview>> {
+  const params = new URLSearchParams({ tzOffset: String(-new Date().getTimezoneOffset()) });
+  if (year) params.set('year', String(year));
+  return apiClient.get<YearInReview>(`/user/wrapped?${params}`);
+}
+
 /** The mood checked in on the home screen within the last 3 hours, if any. */
 export async function getMood(): Promise<ApiResponse<{ mood: MoodId | null }>> {
   return apiClient.get<{ mood: MoodId | null }>('/user/mood');
@@ -52,6 +59,7 @@ export const userApi = {
   getUserPreferences,
   updateUserPreferences,
   getListeningStats,
+  getYearInReview,
   getMood,
   setMood,
 };
