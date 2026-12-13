@@ -10,6 +10,12 @@ import { saavnMock } from './setup/saavnMock';
 // change the production API surface.
 const svc = RecommendationService as any;
 
+beforeEach(() => {
+  // Read by scoreCandidates/dashboard on every call; individual tests override as needed.
+  prismaMock.dislikedSong.findMany.mockResolvedValue([]);
+  prismaMock.skippedSongs.findMany.mockResolvedValue([]);
+});
+
 const track = (overrides: Partial<any> = {}) => ({
   id: 'track-1',
   title: 'Test Song',
@@ -27,7 +33,11 @@ function mockScoreCandidatesDeps(overrides: {
   genreRows?: any[];
   artistRows?: any[];
   trendingGroups?: any[];
+  disliked?: any[];
+  skipped?: any[];
 } = {}) {
+  prismaMock.dislikedSong.findMany.mockResolvedValue(overrides.disliked ?? []);
+  prismaMock.skippedSongs.findMany.mockResolvedValue(overrides.skipped ?? []);
   prismaMock.recommendationScores.findMany.mockResolvedValue(overrides.precomputed ?? []);
   prismaMock.likedTrack.findMany.mockResolvedValue(overrides.likes ?? []);
   prismaMock.listeningHistory.findMany.mockResolvedValue(overrides.recentlyPlayed ?? []);
@@ -134,7 +144,24 @@ describe('scoreCandidates — each signal moves the score in the right direction
     expect(trending.isTrending).toBe(true);
   });
 
-  it('score never exceeds 100 even when every signal stacks', async () => {
+  it('drops disliked and skipped tracks, unless the user also liked them', async () => {
+    mockScoreCandidatesDeps({
+      disliked: [{ trackId: 'disliked' }],
+      skipped: [{ trackId: 'skipped' }, { trackId: 'skipped-but-liked' }],
+      likes: [{ userId: 'user-1', trackId: 'skipped-but-liked' } as any],
+    });
+
+    const scored = await svc.scoreCandidates('user-1', [
+      track({ id: 'disliked' }),
+      track({ id: 'skipped' }),
+      track({ id: 'skipped-but-liked' }),
+      track({ id: 'fresh' }),
+    ]);
+
+    expect(scored.map((s: any) => s.track.id)).toEqual(['skipped-but-liked', 'fresh']);
+  });
+
+    it('score never exceeds 100 even when every signal stacks', async () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-01-01T08:00:00'));
     mockScoreCandidatesDeps({
       precomputed: [{ userId: 'user-1', trackId: 'track-1', score: 1.0, reason: 'x' } as any],

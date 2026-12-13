@@ -20,6 +20,8 @@ function mockCleanRecommendationBaseline() {
   prismaMock.listeningHistory.findMany.mockResolvedValue([]);
   (prismaMock.listeningHistory.groupBy as unknown as jest.Mock).mockResolvedValue([]);
   prismaMock.recommendationScores.findMany.mockResolvedValue([]);
+  prismaMock.dislikedSong.findMany.mockResolvedValue([]);
+  prismaMock.skippedSongs.findMany.mockResolvedValue([]);
   saavnMock.getTrendingTracks.mockResolvedValue([]);
   saavnMock.getNewReleases.mockResolvedValue([]);
 }
