@@ -62,7 +62,7 @@ export function LyricSearch({ query }: { query: string }) {
       ) : found.data && found.data.length > 0 ? (
         <div className="space-y-1">
           {found.data.map((track, i) => (
-            <TrackRow key={track.id} track={track} index={i} onPlay={(t) => playFrom('Songs with these lyrics', t, found.data!)} />
+            <TrackRow key={track.id} track={track} index={i} onPlay={(t) => playFrom('Songs with these lyrics', t, [t])} />
           ))}
         </div>
       ) : (
