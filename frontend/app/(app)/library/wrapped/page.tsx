@@ -247,20 +247,42 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
   const [reducedMotion, setReducedMotion] = React.useState(false);
   React.useEffect(() => setReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)').matches), []);
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => rootRef.current?.focus(), []);
+
+  // The soundtrack is a mix of the top 5 songs, a new one every two slides; #1 plays through the top-song slide.
+  const mix = React.useMemo(() => (stats?.topTracks ?? []).map((t) => t.track).filter((t) => t?.audioUrl).slice(0, 5), [stats]);
+  const songIdx = mix.length ? Math.max(0, Math.floor((index - 1) / 2)) % mix.length : -1;
+  const playingRef = React.useRef(-1);
+  const playSong = React.useCallback(
+    (i: number) => {
+      const audio = audioRef.current;
+      const song = mix[i];
+      if (!audio || !song) return;
+      playingRef.current = i;
+      // From about a third in, where most songs are past the intro.
+      audio.src = `${song.audioUrl}#t=${Math.round((song.duration ?? 0) * 0.3)}`;
+      audio.play().catch(() => {}); // no sound is fine; the story still runs
+    },
+    [mix]
+  );
 
   const start = React.useCallback(() => {
     if (started) return;
     setStarted(true);
-    const song = stats?.topTracks[0]?.track;
-    if (!song?.audioUrl) return;
+    rootRef.current?.focus(); // "Play my Wrapped" unmounts; don't leave focus on the page behind
+    if (!mix.length) return;
     usePlayerStore.getState().pause();
-    // From about a third in, where most songs are past the intro.
-    const audio = new Audio(`${song.audioUrl}#t=${Math.round((song.duration ?? 0) * 0.3)}`);
+    const audio = new Audio();
     audio.loop = true;
     audio.volume = 0.7;
     audioRef.current = audio;
-    audio.play().catch(() => {}); // no sound is fine; the story still runs
-  }, [started, stats]);
+    playSong(0); // inside the tap, so browsers (iOS too) allow this element to play from now on
+  }, [started, mix, playSong]);
+
+  React.useEffect(() => {
+    if (started && songIdx >= 0 && songIdx !== playingRef.current) playSong(songIdx);
+  }, [started, songIdx, playSong]);
 
   React.useEffect(() => () => {
     audioRef.current?.pause();
@@ -279,12 +301,10 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
     [count, start]
   );
 
-  const rootRef = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => rootRef.current?.focus(), []);
-
-  const onKeyDown = (e: React.KeyboardEvent) => {
+  // On window, not the root: a pressed button can unmount (Play, Next→Done) and drop focus to <body>.
+  const onKeyDown = React.useCallback((e: KeyboardEvent) => {
     // Keys on the buttons inside keep their own meaning (Enter/Space press them).
-    const onControl = (e.target as HTMLElement).closest('button, a');
+    const onControl = e.target instanceof Element && e.target.closest('button, a');
     if (e.key === 'Escape') close();
     else if (e.key === 'ArrowRight' || (!onControl && (e.key === ' ' || e.key === 'Enter'))) go(1);
     else if (e.key === 'ArrowLeft') go(-1);
@@ -292,7 +312,11 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
     else if (e.key === 'End') setIndex(count - 1);
     else return;
     e.preventDefault();
-  };
+  }, [close, go, count]);
+  React.useEffect(() => {
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onKeyDown]);
 
   // Story-style taps: the left third goes back, the rest forward.
   const onTap = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -310,7 +334,6 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
     <div
       ref={rootRef}
       tabIndex={-1}
-      onKeyDown={onKeyDown}
       role="region"
       aria-roledescription="carousel"
       aria-label={`Your ${year} Wrapped`}
