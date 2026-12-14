@@ -3,16 +3,20 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronLeft, ChevronRight, Loader2, Share2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Pause, Play, Share2, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
 import { useYearInReview } from '@/hooks/use-user';
 import { useAuthStore } from '@/stores/auth-store';
+import { usePlayerStore } from '@/stores/player-store';
 import { toast } from '@/stores/toast-store';
 import { ImageWithFallback } from '@/components/ui/image-with-fallback';
 import { shareCard } from '@/lib/utils/share-card';
+import { persona } from '@/lib/wrapped/persona';
 import { YearInReview } from '@/types/user';
 
 /** Fewer finished songs than this and there's no year to review yet. */
 const MIN_PLAYS = 5;
+/** How long a slide stays before the story moves on by itself. */
+const SLIDE_MS = 8000;
 
 const thisYear = () => new Date().getFullYear();
 const n = (v: number) => v.toLocaleString();
@@ -26,9 +30,20 @@ const dayLabel = (day: string) =>
   new Date(`${day}T00:00:00Z`).toLocaleString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' });
 const artistsLine = (track: YearInReview['topTracks'][number]['track']) =>
   track.artists?.map((a) => a.name).join(', ') || 'Unknown Artist';
+/** Staggered rise-in for the i-th item of a slide. */
+const rise = (i: number) => ({ animationDelay: `${250 + i * 110}ms` });
+const RISE = 'motion-safe:animate-[wrapped-in_500ms_ease-out_both]';
 
 const PARTS = { morning: 'mornings', afternoon: 'afternoons', evening: 'evenings', night: 'late at night' } as const;
+const PART_LABEL = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night' } as const;
 const PART_HOURS = { morning: '5 am–noon', afternoon: 'noon–5 pm', evening: '5–9 pm', night: '9 pm–5 am' } as const;
+
+/** Each slide's light: the ambient glow fades to this colour (r, g, b). */
+const GLOW: Record<string, string> = {
+  intro: '52 211 153', minutes: '56 189 248', 'top-song': '251 191 36', 'top-artists': '244 63 94',
+  language: '167 139 250', 'peak-month': '52 211 153', habits: '99 102 241', artists: '56 189 248',
+  persona: '232 121 249', summary: '52 211 153',
+};
 
 type CardItem = { title: string; subtitle: string; image: string | null; round?: boolean };
 /** What a slide shows, and the same words for its share card. */
@@ -36,6 +51,8 @@ interface Slide {
   id: string;
   eyebrow: string;
   value: string;
+  /** When set, the value counts up to this number on screen. */
+  count?: number;
   label: string;
   caption?: string;
   items?: CardItem[];
@@ -46,6 +63,7 @@ function buildSlides(s: YearInReview, year: number): Slide[] {
   const slides: Slide[] = [];
   const partial = s.firstListen && s.firstListen > `${year}-01-01`;
   const ongoing = year === thisYear();
+  const [first, ...rest] = s.topTracks;
 
   slides.push({
     id: 'intro',
@@ -57,19 +75,25 @@ function buildSlides(s: YearInReview, year: number): Slide[] {
       : ongoing
         ? 'Counted up to today. Only songs you finished count as plays.'
         : 'Only songs you finished count as plays.',
+    extra: <CoverFan covers={s.topTracks.map((t) => t.track.artwork ?? null)} />,
   });
 
+  const replays = first?.track.duration ? Math.floor((s.minutesListened * 60) / first.track.duration) : 0;
   slides.push({
     id: 'minutes',
     eyebrow: 'You listened for',
     value: n(s.minutesListened),
+    count: s.minutesListened,
     label: s.minutesListened === 1 ? 'minute' : 'minutes',
-    caption: `${n(s.plays)} songs finished, ${n(s.uniqueTracks)} of them different.${
-      s.minutesListened >= 120 ? ` That's about ${n(Math.round(s.minutesListened / 60))} hours.` : ''
-    }`,
+    caption: [
+      `${n(s.plays)} songs finished, ${n(s.uniqueTracks)} of them different.`,
+      s.minutesListened >= 120 && `That's about ${n(Math.round(s.minutesListened / 60))} hours.`,
+      replays >= 2 && `Enough to play “${first!.track.title}” ${n(replays)} times back to back.`,
+    ]
+      .filter(Boolean)
+      .join(' '),
   });
 
-  const [first, ...rest] = s.topTracks;
   if (first) {
     slides.push({
       id: 'top-song',
@@ -78,11 +102,7 @@ function buildSlides(s: YearInReview, year: number): Slide[] {
       label: artistsLine(first.track),
       caption: `You played it ${times(first.plays)}.`,
       items: rest.map(({ track, plays }) => ({ title: track.title, subtitle: `${artistsLine(track)} · ${times(plays)}`, image: track.artwork ?? null })),
-      extra: (
-        <div className="relative mx-auto aspect-square w-40 overflow-hidden rounded-2xl bg-neutral-900 shadow-2xl sm:w-48">
-          <ImageWithFallback src={first.track.artwork} alt="" fill sizes="192px" className="object-cover" />
-        </div>
-      ),
+      extra: <Record src={first.track.artwork ?? null} />,
     });
   }
 
@@ -95,8 +115,11 @@ function buildSlides(s: YearInReview, year: number): Slide[] {
       label: `${n(top.plays)} plays`,
       items: s.topArtists.slice(1).map((a) => ({ title: a.name, subtitle: `${n(a.plays)} plays`, image: a.image, round: true })),
       extra: (
-        <div className="relative mx-auto aspect-square w-40 overflow-hidden rounded-full bg-neutral-900 shadow-2xl sm:w-48">
-          <ImageWithFallback src={top.image} alt="" fill sizes="192px" className="object-cover" />
+        <div className="relative mx-auto h-40 w-40 sm:h-48 sm:w-48">
+          <span className="absolute -inset-3 rounded-full border border-white/15 motion-safe:animate-[wrapped-pulse_2.4s_ease-out_infinite]" aria-hidden />
+          <div className="relative h-full w-full overflow-hidden rounded-full bg-neutral-900 shadow-2xl ring-4 ring-white/10">
+            <ImageWithFallback src={top.image} alt="" fill sizes="192px" className="object-cover" />
+          </div>
         </div>
       ),
     });
@@ -104,12 +127,13 @@ function buildSlides(s: YearInReview, year: number): Slide[] {
 
   if (s.topLanguages.length > 0) {
     const [top] = s.topLanguages;
+    const share = Math.round((top.plays / s.plays) * 100);
     slides.push({
       id: 'language',
       eyebrow: 'You listened mostly in',
       value: capitalize(top.name),
-      label: `${Math.round((top.plays / s.plays) * 100)}% of your songs`,
-      items: s.topLanguages.slice(1).map((l) => ({ title: capitalize(l.name), subtitle: `${n(l.plays)} plays`, image: null })),
+      label: `${share}% of your songs`,
+      extra: <Bars rows={s.topLanguages.map((l) => ({ label: capitalize(l.name), value: l.plays }))} total={s.plays} />,
     });
   }
 
@@ -123,14 +147,16 @@ function buildSlides(s: YearInReview, year: number): Slide[] {
       label: `${n(peak.minutes)} minutes`,
       caption: `${n(peak.plays)} songs finished that month.`,
       extra: (
-        <ol className="flex h-24 items-end gap-1" aria-label="Minutes by month">
-          {s.months.map((m) => (
-            <li key={m.month} className="flex flex-1 flex-col items-center gap-1" title={`${monthName(m.month)}: ${n(m.minutes)} minutes`}>
+        <ol className="flex h-32 items-end gap-1.5" aria-label="Minutes by month">
+          {s.months.map((m, i) => (
+            <li key={m.month} className="flex h-full flex-1 flex-col items-center justify-end gap-1" title={`${monthName(m.month)}: ${n(m.minutes)} minutes`}>
               <span
-                className={m.month === s.peakMonth ? 'w-full rounded-t bg-brand-400' : 'w-full rounded-t bg-neutral-700'}
-                style={{ height: `${Math.max(2, (m.minutes / max) * 80)}px` }}
+                className={`w-full origin-bottom rounded-t motion-safe:animate-[wrapped-grow_700ms_cubic-bezier(.2,.8,.2,1)_both] ${
+                  m.month === s.peakMonth ? 'bg-brand-400 shadow-[0_0_24px_rgba(52,211,153,.6)]' : 'bg-white/20'
+                }`}
+                style={{ height: `${Math.max(3, (m.minutes / max) * 100)}%`, animationDelay: `${150 + i * 60}ms` }}
               />
-              <span className="text-[10px] text-neutral-400" aria-hidden>
+              <span className="text-xs text-neutral-400" aria-hidden>
                 {monthName(m.month, 'short').charAt(0)}
               </span>
             </li>
@@ -141,15 +167,17 @@ function buildSlides(s: YearInReview, year: number): Slide[] {
   }
 
   if (s.longestStreak) {
+    const { days, start, end } = s.longestStreak;
     const parts = Object.entries(s.timeOfDay) as [keyof typeof PARTS, number][];
     const [part, count] = parts.reduce((best, p) => (p[1] > best[1] ? p : best));
-    const { days, start, end } = s.longestStreak;
     slides.push({
       id: 'habits',
       eyebrow: 'Your longest streak',
       value: n(days),
+      count: days,
       label: days === 1 ? 'day' : 'days in a row',
       caption: `${days === 1 ? `On ${dayLabel(start)}` : `From ${dayLabel(start)} to ${dayLabel(end)}`}. You listened most ${PARTS[part]} (${PART_HOURS[part]}): ${n(count)} of ${n(s.plays)} songs.`,
+      extra: <Bars rows={parts.map(([p, v]) => ({ label: `${PART_LABEL[p]} · ${PART_HOURS[p]}`, value: v, top: p === part }))} total={s.plays} />,
     });
   }
 
@@ -159,23 +187,37 @@ function buildSlides(s: YearInReview, year: number): Slide[] {
           id: 'artists',
           eyebrow: 'You listened to',
           value: n(s.uniqueArtists),
+          count: s.uniqueArtists,
           label: s.uniqueArtists === 1 ? 'artist' : 'different artists',
           caption: `Your history on Musify starts in ${year}, so there's no earlier year to tell which were new to you.`,
+          extra: <Faces images={s.topArtists.map((a) => a.image)} />,
         }
       : {
           id: 'artists',
           eyebrow: 'You discovered',
           value: n(s.newArtists),
+          count: s.newArtists,
           label: s.newArtists === 1 ? 'new artist' : 'new artists',
           caption: `Of the ${n(s.uniqueArtists)} artists you heard, these were never in your history before ${year}.`,
+          extra: <Faces images={s.topArtists.map((a) => a.image)} />,
         }
   );
+
+  const me = persona(s);
+  slides.push({
+    id: 'persona',
+    eyebrow: 'Your listening personality',
+    value: me.title,
+    label: me.blurb,
+    items: me.traits.map((t) => ({ title: t.title, subtitle: t.detail, image: null })),
+  });
 
   slides.push({
     id: 'summary',
     eyebrow: `Your ${year}`,
     value: `${n(s.minutesListened)} min`,
     label: `${n(s.plays)} songs · ${n(s.uniqueArtists)} artists`,
+    caption: me.title,
     items: [
       first && { title: first.track.title, subtitle: 'Top song', image: first.track.artwork ?? null },
       s.topArtists[0] && { title: s.topArtists[0].name, subtitle: 'Top artist', image: s.topArtists[0].image, round: true },
@@ -190,14 +232,52 @@ function buildSlides(s: YearInReview, year: number): Slide[] {
 export default function WrappedPage({ searchParams }: { searchParams: Promise<{ year?: string }> }) {
   const requested = Number(React.use(searchParams).year);
   const year = Number.isInteger(requested) && requested >= 2000 && requested <= thisYear() ? requested : thisYear();
-  const { data: stats, isLoading, isError, refetch } = useYearInReview(year);
+  const { data: stats, isPending, isError, refetch } = useYearInReview(year);
   const router = useRouter();
-  const close = React.useCallback(() => router.push('/library/stats'), [router]);
 
   const slides = React.useMemo(() => (stats && stats.plays >= MIN_PLAYS ? buildSlides(stats, year) : null), [stats, year]);
   const [index, setIndex] = React.useState(0);
   const count = slides?.length ?? 0;
-  const go = React.useCallback((by: number) => setIndex((i) => Math.min(Math.max(i + by, 0), Math.max(count - 1, 0))), [count]);
+
+  // The story: starts on "Play my Wrapped" (a tap, so the browser lets the soundtrack play),
+  // then moves on by itself unless paused or the reader asked for reduced motion.
+  const [started, setStarted] = React.useState(false);
+  const [paused, setPaused] = React.useState(false);
+  const [muted, setMuted] = React.useState(false);
+  const [reducedMotion, setReducedMotion] = React.useState(false);
+  React.useEffect(() => setReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)').matches), []);
+  const audioRef = React.useRef<HTMLAudioElement | null>(null);
+
+  const start = React.useCallback(() => {
+    if (started) return;
+    setStarted(true);
+    const song = stats?.topTracks[0]?.track;
+    if (!song?.audioUrl) return;
+    usePlayerStore.getState().pause();
+    // From about a third in, where most songs are past the intro.
+    const audio = new Audio(`${song.audioUrl}#t=${Math.round((song.duration ?? 0) * 0.3)}`);
+    audio.loop = true;
+    audio.volume = 0.7;
+    audioRef.current = audio;
+    audio.play().catch(() => {}); // no sound is fine; the story still runs
+  }, [started, stats]);
+
+  React.useEffect(() => () => {
+    audioRef.current?.pause();
+    audioRef.current = null;
+  }, []);
+  React.useEffect(() => {
+    if (audioRef.current) audioRef.current.muted = muted;
+  }, [muted]);
+
+  const close = React.useCallback(() => router.push('/library/stats'), [router]);
+  const go = React.useCallback(
+    (by: number) => {
+      if (by > 0) start();
+      setIndex((i) => Math.min(Math.max(i + by, 0), Math.max(count - 1, 0)));
+    },
+    [count, start]
+  );
 
   const rootRef = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => rootRef.current?.focus(), []);
@@ -222,6 +302,9 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
   };
 
   const slide = slides?.[index];
+  const autoAdvance = started && !reducedMotion && index < count - 1;
+  const glow = GLOW[slide?.id ?? 'intro'];
+  const backdrop = stats?.topTracks[0]?.track.artwork;
 
   return (
     <div
@@ -231,27 +314,61 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
       role="region"
       aria-roledescription="carousel"
       aria-label={`Your ${year} Wrapped`}
-      className="fixed inset-0 z-[55] flex flex-col bg-gradient-to-b from-brand-950 via-canvas to-black px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] pt-[calc(1rem+env(safe-area-inset-top,0px))] text-neutral-50 outline-none"
+      className="fixed inset-0 z-[55] flex flex-col overflow-hidden bg-canvas px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] pt-[calc(1rem+env(safe-area-inset-top,0px))] text-neutral-50 outline-none"
     >
-      <div className="mx-auto flex w-full max-w-md items-center gap-3">
-        <div className="flex flex-1 gap-1" aria-hidden>
-          {slides?.map((s, i) => (
-            <span key={s.id} className={`h-1 flex-1 rounded-full ${i <= index ? 'bg-brand-400' : 'bg-white/20'}`} />
-          ))}
-        </div>
-        <button
-          type="button"
-          onClick={close}
-          aria-label="Close Wrapped"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-300 hover:bg-white/10 hover:text-white"
-        >
-          <X className="h-5 w-5" />
-        </button>
+      {/* Ambient light: the top song's cover, blurred, under a glow that changes colour per slide. */}
+      {/* overflow-hidden: the scaled cover would otherwise widen the page and let it slide sideways. */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+        {backdrop && (
+          <div className="absolute inset-0 scale-125 opacity-30 blur-3xl">
+            <ImageWithFallback src={backdrop} alt="" fill sizes="100vw" className="object-cover" />
+          </div>
+        )}
+        <div
+          className="absolute inset-0 transition-[background] duration-1000"
+          style={{ background: `radial-gradient(120% 70% at 50% 0%, rgb(${glow} / .35), transparent 60%), linear-gradient(to bottom, transparent, rgb(0 0 0 / .85))` }}
+        />
       </div>
 
-      <div className="mx-auto flex w-full max-w-md flex-1 select-none flex-col justify-center overflow-y-auto py-6" onClick={slides ? onTap : undefined}>
-        {isLoading ? (
-          <div className="flex flex-col items-center gap-3 text-neutral-400" role="status">
+      <div className="relative mx-auto flex w-full max-w-md items-center gap-2">
+        <div className="flex flex-1 gap-1" aria-hidden>
+          {slides?.map((s, i) => (
+            <span key={s.id} className="relative h-1 flex-1 overflow-hidden rounded-full bg-white/20">
+              {i < index || (i === index && !autoAdvance) ? (
+                <span className="absolute inset-0 bg-white" />
+              ) : i === index ? (
+                <span
+                  key={index}
+                  className="absolute inset-0 origin-left bg-white"
+                  style={{ animation: `wrapped-fill ${SLIDE_MS}ms linear forwards`, animationPlayState: paused ? 'paused' : 'running' }}
+                  onAnimationEnd={() => go(1)}
+                />
+              ) : null}
+            </span>
+          ))}
+        </div>
+        {started && (
+          <>
+            {autoAdvance && (
+              <IconButton label={paused ? 'Play slideshow' : 'Pause slideshow'} onClick={() => setPaused((p) => !p)}>
+                {paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
+              </IconButton>
+            )}
+            {audioRef.current && (
+              <IconButton label={muted ? 'Unmute soundtrack' : 'Mute soundtrack'} onClick={() => setMuted((m) => !m)}>
+                {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+              </IconButton>
+            )}
+          </>
+        )}
+        <IconButton label="Close Wrapped" onClick={close}>
+          <X className="h-5 w-5" />
+        </IconButton>
+      </div>
+
+      <div className="relative mx-auto flex w-full max-w-md flex-1 select-none flex-col overflow-y-auto py-6" onClick={slides ? onTap : undefined}>
+        {isPending ? (
+          <div className="my-auto flex flex-col items-center gap-3 text-neutral-400" role="status">
             <Loader2 className="h-6 w-6 animate-spin" />
             <span className="text-sm">Counting your {year}…</span>
           </div>
@@ -273,7 +390,19 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
             </Link>
           </Message>
         ) : (
-          <SlideView key={slide.id} slide={slide} position={`${index + 1} of ${count}`} />
+          <SlideView key={slide.id} slide={slide} position={`${index + 1} of ${count}`}>
+            {!started && index === 0 && (
+              <button
+                type="button"
+                onClick={() => go(1)}
+                className={`mt-2 inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-canvas shadow-[0_0_40px_rgba(52,211,153,.45)] hover:scale-[1.03] motion-safe:transition-transform ${RISE}`}
+                style={rise(3)}
+              >
+                <Play className="h-4 w-4 fill-current" />
+                Play my Wrapped
+              </button>
+            )}
+          </SlideView>
         )}
       </div>
 
@@ -283,7 +412,7 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
       </p>
 
       {slides && (
-        <div className="mx-auto flex w-full max-w-md items-center justify-between">
+        <div className="relative mx-auto flex w-full max-w-md items-center justify-between">
           <button
             type="button"
             onClick={() => go(-1)}
@@ -314,30 +443,78 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
   );
 }
 
-function SlideView({ slide, position }: { slide: Slide; position: string }) {
+function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
-    <section aria-roledescription="slide" aria-label={position} className="space-y-5 motion-safe:animate-[wrapped-in_400ms_ease-out]">
-      {slide.extra}
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-neutral-200 hover:bg-white/10 hover:text-white"
+    >
+      {children}
+    </button>
+  );
+}
+
+function SlideView({ slide, position, children }: { slide: Slide; position: string; children?: React.ReactNode }) {
+  const plain = slide.id === 'summary' || slide.id === 'persona';
+  return (
+    <section aria-roledescription="slide" aria-label={position} className="my-auto space-y-6">
+      {slide.extra && <div className={RISE}>{slide.extra}</div>}
       <div className="space-y-2">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-brand-400">{slide.eyebrow}</p>
-        <h1 className="break-words font-display text-5xl font-bold leading-tight tracking-tight sm:text-6xl">{slide.value}</h1>
-        <p className="text-xl text-neutral-200">{slide.label}</p>
-        {slide.caption && <p className="text-sm leading-relaxed text-neutral-400">{slide.caption}</p>}
+        <p className={`text-sm font-semibold uppercase tracking-[0.2em] text-brand-300 ${RISE}`} style={rise(0)}>
+          {slide.id === 'persona' && <Sparkles className="mr-1.5 inline h-4 w-4 align-[-2px]" aria-hidden />}
+          {slide.eyebrow}
+        </p>
+        <h1
+          className={`break-words font-display font-bold leading-[1.05] tracking-tight ${RISE} ${
+            slide.value.length > 24 ? 'text-3xl sm:text-4xl' : slide.count !== undefined ? 'text-7xl tabular-nums sm:text-8xl' : 'text-5xl sm:text-6xl'
+          }`}
+          style={rise(1)}
+        >
+          {slide.count !== undefined ? (
+            <>
+              <span aria-hidden>
+                <CountUp to={slide.count} />
+              </span>
+              <span className="sr-only">{slide.value}</span>
+            </>
+          ) : (
+            slide.value
+          )}
+        </h1>
+        <p className={`text-xl text-neutral-100 ${RISE}`} style={rise(2)}>
+          {slide.label}
+        </p>
+        {slide.caption && (
+          <p className={`text-sm leading-relaxed text-neutral-300 ${RISE}`} style={rise(3)}>
+            {slide.caption}
+          </p>
+        )}
+        {children}
       </div>
       {slide.items && slide.items.length > 0 && (
-        <ul className="space-y-2">
+        <ul className={plain ? 'grid gap-2' : 'space-y-2'}>
           {slide.items.map((item, i) => (
-            <li key={i} className="flex items-center gap-3">
+            <li
+              key={i}
+              className={`flex min-w-0 items-center gap-3 ${RISE} ${plain ? 'rounded-2xl border border-white/10 bg-white/[.06] p-3 backdrop-blur-sm' : ''}`}
+              style={rise(4 + i)}
+            >
               {item.image ? (
                 <div className={`relative h-12 w-12 shrink-0 overflow-hidden bg-neutral-900 ${item.round ? 'rounded-full' : 'rounded-md'}`}>
                   <ImageWithFallback src={item.image} alt="" fill sizes="48px" className="object-cover" />
                 </div>
+              ) : plain ? (
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-white/10 text-brand-300" aria-hidden>
+                  <Sparkles className="h-5 w-5" />
+                </span>
               ) : (
-                <span className="w-6 shrink-0 text-center text-sm font-bold tabular-nums text-neutral-500">{slide.id === 'summary' ? '' : i + 2}</span>
+                <span className="w-6 shrink-0 text-center text-sm font-bold tabular-nums text-neutral-400">{i + 2}</span>
               )}
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{item.title}</p>
-                <p className="truncate text-xs text-neutral-400">{item.subtitle}</p>
+                <p className="truncate text-xs text-neutral-300">{item.subtitle}</p>
               </div>
             </li>
           ))}
@@ -347,9 +524,110 @@ function SlideView({ slide, position }: { slide: Slide; position: string }) {
   );
 }
 
+/** Counts up to `to` in about a second; shows it at once for reduced motion. */
+function CountUp({ to }: { to: number }) {
+  const [value, setValue] = React.useState(0);
+  React.useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return setValue(to);
+    let frame = 0;
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const p = Math.min(1, (t - t0) / 1200);
+      setValue(Math.round(to * (1 - (1 - p) ** 3)));
+      if (p < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [to]);
+  return <>{n(value)}</>;
+}
+
+/** The year's top covers fanned out like a hand of cards. */
+function CoverFan({ covers }: { covers: (string | null)[] }) {
+  // #1 in the middle, the rest alternating outwards: 4 2 1 3 5.
+  const shown = [3, 1, 0, 2, 4].filter((i) => i < covers.length).map((i) => covers[i]);
+  const mid = (shown.length - 1) / 2;
+  return (
+    <div className="relative mx-auto h-40 w-full" aria-hidden>
+      {shown.map((src, i) => (
+        <div
+          key={i}
+          className="absolute left-1/2 top-2 h-32 w-32 overflow-hidden rounded-2xl bg-neutral-900 shadow-2xl ring-1 ring-white/10 motion-safe:animate-[wrapped-deal_700ms_cubic-bezier(.2,.8,.2,1)_both]"
+          style={{
+            transform: `translateX(calc(-50% + ${(i - mid) * 34}px)) rotate(${(i - mid) * 7}deg) translateY(${Math.abs(i - mid) * 8}px)`,
+            zIndex: 10 - Math.round(Math.abs(i - mid) * 2),
+            animationDelay: `${i * 90}ms`,
+          }}
+        >
+          <ImageWithFallback src={src} alt="" fill sizes="144px" className="object-cover" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** The top song's cover sliding out of its record sleeve, the disc turning. */
+function Record({ src }: { src: string | null }) {
+  return (
+    <div className="relative mx-auto h-44 w-64 sm:h-48 sm:w-72" aria-hidden>
+      <div className="absolute right-0 top-2 h-40 w-40 rounded-full bg-[repeating-radial-gradient(circle,#111_0_2px,#1c1c1c_2px_4px)] shadow-2xl motion-safe:animate-[spin_6s_linear_infinite] sm:h-44 sm:w-44">
+        <div className="absolute inset-[38%] overflow-hidden rounded-full">
+          <ImageWithFallback src={src} alt="" fill sizes="64px" className="object-cover" />
+        </div>
+      </div>
+      <div className="absolute left-0 top-0 h-44 w-44 overflow-hidden rounded-2xl bg-neutral-900 shadow-2xl ring-1 ring-white/10 sm:h-48 sm:w-48">
+        <ImageWithFallback src={src} alt="" fill sizes="192px" className="object-cover" />
+      </div>
+    </div>
+  );
+}
+
+/** Horizontal shares of a whole, the top one lit. */
+function Bars({ rows, total }: { rows: { label: string; value: number; top?: boolean }[]; total: number }) {
+  const max = Math.max(...rows.map((r) => r.value), 1);
+  return (
+    <ul className="space-y-2.5">
+      {rows.map((r, i) => {
+        const lit = r.top ?? i === 0;
+        return (
+          <li key={r.label} className="space-y-1">
+            <div className="flex justify-between text-xs">
+              <span className={lit ? 'font-semibold text-white' : 'text-neutral-300'}>{r.label}</span>
+              <span className="tabular-nums text-neutral-300">{Math.round((r.value / total) * 100)}%</span>
+            </div>
+            <div className="h-2 overflow-hidden rounded-full bg-white/10">
+              <div
+                className={`h-full origin-left rounded-full motion-safe:animate-[wrapped-fill_900ms_cubic-bezier(.2,.8,.2,1)_both] ${lit ? 'bg-brand-400' : 'bg-white/40'}`}
+                style={{ width: `${Math.max(2, (r.value / max) * 100)}%`, animationDelay: `${200 + i * 90}ms` }}
+              />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The year's top artists, overlapping. */
+function Faces({ images }: { images: (string | null)[] }) {
+  return (
+    <div className="flex justify-center -space-x-5" aria-hidden>
+      {images.slice(0, 5).map((src, i) => (
+        <div
+          key={i}
+          className={`relative h-20 w-20 overflow-hidden rounded-full bg-neutral-900 ring-4 ring-canvas ${RISE}`}
+          style={{ zIndex: 5 - i, animationDelay: `${i * 90}ms` }}
+        >
+          <ImageWithFallback src={src} alt="" fill sizes="80px" className="object-cover" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function Message({ title, body, children }: { title: string; body: string; children: React.ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-4 text-center">
+    <div className="my-auto flex flex-col items-center gap-4 text-center">
       <h1 className="font-display text-2xl font-bold">{title}</h1>
       <p className="max-w-sm text-sm text-neutral-400">{body}</p>
       {children}
@@ -383,7 +661,7 @@ function ShareSlideButton({ slide, year }: { slide: Slide; year: number }) {
       type="button"
       onClick={share}
       disabled={busy}
-      className="inline-flex h-11 items-center gap-2 rounded-full border border-brand-500/30 bg-brand-500/10 px-5 text-sm font-semibold text-brand-300 hover:bg-brand-500/20 disabled:opacity-60"
+      className="inline-flex h-11 items-center gap-2 rounded-full border border-white/15 bg-white/10 px-5 text-sm font-semibold text-white backdrop-blur hover:bg-white/20 disabled:opacity-60"
     >
       {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Share2 className="h-4 w-4" />}
       <span>{busy ? 'Making card…' : 'Share'}</span>
