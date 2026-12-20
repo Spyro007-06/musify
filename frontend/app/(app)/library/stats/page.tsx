@@ -3,7 +3,7 @@
 import * as React from 'react';
 import Link from 'next/link';
 import { WrappedLink } from '@/components/wrapped/wrapped-link';
-import { ChartColumn, ChevronLeft, ChevronRight, Play, Compass, Share2, Loader2, Sparkles } from 'lucide-react';
+import { ChartColumn, ChevronLeft, ChevronRight, Play, Compass, Share2, Loader2 } from 'lucide-react';
 import { useListeningStats } from '@/hooks/use-user';
 import { usePlayerStore } from '@/stores/player-store';
 import { useAuthStore } from '@/stores/auth-store';
