@@ -2,10 +2,10 @@
 
 import * as React from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ChevronLeft, ChevronRight, Loader2, Pause, Play, Share2, Sparkles, Volume2, VolumeX, X } from 'lucide-react';
 import { useYearInReview } from '@/hooks/use-user';
 import { useAuthStore } from '@/stores/auth-store';
+import { useGoBack } from '@/hooks/use-go-back';
 import { usePlayerStore } from '@/stores/player-store';
 import { toast } from '@/stores/toast-store';
 import { ImageWithFallback } from '@/components/ui/image-with-fallback';
@@ -233,7 +233,6 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
   const requested = Number(React.use(searchParams).year);
   const year = Number.isInteger(requested) && requested >= 2000 && requested <= thisYear() ? requested : thisYear();
   const { data: stats, isPending, isError, refetch } = useYearInReview(year);
-  const router = useRouter();
 
   const slides = React.useMemo(() => (stats && stats.plays >= MIN_PLAYS ? buildSlides(stats, year) : null), [stats, year]);
   const [index, setIndex] = React.useState(0);
@@ -292,7 +291,7 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
     if (audioRef.current) audioRef.current.muted = muted;
   }, [muted]);
 
-  const close = React.useCallback(() => router.push('/library/stats'), [router]);
+  const close = useGoBack('/library/stats');
   const go = React.useCallback(
     (by: number) => {
       if (by > 0) start();

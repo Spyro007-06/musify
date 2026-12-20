@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { useGoBack } from '@/hooks/use-go-back';
 import {
   Play,
   Pause,
@@ -56,6 +57,7 @@ export default function PlaylistDetailPage({ params }: PlaylistPageProps) {
 
   const user = useAuthStore((s) => s.user);
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const goBack = useGoBack(isAuthenticated ? '/library/playlists' : '/');
   const playFrom = usePlayerStore((s) => s.playFrom);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const currentTrack = usePlayerStore((s) => s.currentTrack);
@@ -231,13 +233,14 @@ export default function PlaylistDetailPage({ params }: PlaylistPageProps) {
 
     return (
       <div className="space-y-6 pb-16">
-        <Link
-          href={isAuthenticated ? '/library/playlists' : '/'}
+        <button
+          type="button"
+          onClick={goBack}
           className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-400 hover:text-white transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>{isAuthenticated ? 'Back to Playlists' : 'Back'}</span>
-        </Link>
+          <span>Back</span>
+        </button>
 
         <div className="max-w-lg mx-auto">
           {isForbidden ? (
@@ -286,13 +289,14 @@ export default function PlaylistDetailPage({ params }: PlaylistPageProps) {
     <div className="space-y-8 pb-16">
       {/* Back button */}
       <div className="flex items-center justify-between">
-        <Link
-          href={isAuthenticated ? '/library/playlists' : '/'}
+        <button
+          type="button"
+          onClick={goBack}
           className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-400 hover:text-white transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
-          <span>{isAuthenticated ? 'Back to Playlists' : 'Back'}</span>
-        </Link>
+          <span>Back</span>
+        </button>
       </div>
 
       {/* Action error banner if remove fails */}

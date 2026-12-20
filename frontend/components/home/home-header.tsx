@@ -2,7 +2,7 @@
 
 import * as React from 'react';
 import { useCurrentUser } from '@/hooks/use-current-user';
-import Link from 'next/link';
+import { WrappedLink } from '@/components/wrapped/wrapped-link';
 import { Sparkles } from 'lucide-react';
 
 export function HomeHeader() {
@@ -36,15 +36,7 @@ export function HomeHeader() {
             {greeting}, <span className="text-brand-400">{displayName}</span>
           </h1>
         </div>
-        {user && (
-          <Link
-            href="/library/wrapped"
-            className="inline-flex shrink-0 items-center gap-2 self-start rounded-full border border-brand-500/30 bg-brand-500/10 px-5 py-2.5 text-sm font-semibold text-brand-300 transition-colors hover:bg-brand-500/20 sm:self-center"
-          >
-            <Sparkles className="h-4 w-4" />
-            <span>Your {new Date().getFullYear()} Wrapped</span>
-          </Link>
-        )}
+        {user && <WrappedLink className="self-start sm:self-center" />}
       </div>
     </div>
   );

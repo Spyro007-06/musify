@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import Link from 'next/link';
+import { WrappedLink } from '@/components/wrapped/wrapped-link';
 import { ChartColumn, ChevronLeft, ChevronRight, Play, Compass, Share2, Loader2, Sparkles } from 'lucide-react';
 import { useListeningStats } from '@/hooks/use-user';
 import { usePlayerStore } from '@/stores/player-store';
@@ -273,18 +274,6 @@ function StatsBody({ stats, month }: { stats: ListeningStats; month: string }) {
         </section>
       )}
     </div>
-  );
-}
-
-function WrappedLink() {
-  return (
-    <Link
-      href="/library/wrapped"
-      className="inline-flex items-center gap-2 rounded-full border border-brand-500/30 bg-brand-500/10 px-5 py-2.5 text-sm font-semibold text-brand-300 transition-colors hover:bg-brand-500/20"
-    >
-      <Sparkles className="h-4 w-4" />
-      <span>Your {new Date().getFullYear()} Wrapped</span>
-    </Link>
   );
 }
 

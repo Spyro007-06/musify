@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { usePathname } from 'next/navigation';
+import { useTrackNavigation } from '@/hooks/use-go-back';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
 import { MobileNav } from './mobile-nav';
@@ -20,6 +21,7 @@ export interface AppShellProps {
 export function AppShell({ children, className }: AppShellProps) {
   const hasTrack = Boolean(usePlayerStore((s) => s.currentTrack));
   const pathname = usePathname();
+  useTrackNavigation();
   const mainRef = React.useRef<HTMLElement>(null);
   const firstPath = React.useRef(pathname);
 

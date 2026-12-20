@@ -1,22 +1,24 @@
 'use client';
 
 import * as React from 'react';
-import Link from 'next/link';
+import { useGoBack } from '@/hooks/use-go-back';
 import { ArrowLeft, Wand2 } from 'lucide-react';
 import { AiPlaylistGenerator } from '@/components/ai/ai-playlist-generator';
 
 export default function AiPlaylistPage() {
+  const goBack = useGoBack('/ai');
   return (
     <div className="space-y-8 pb-16">
       {/* Navigation Breadcrumb */}
       <div>
-        <Link
-          href="/ai"
+        <button
+          type="button"
+          onClick={goBack}
           className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-400 hover:text-white transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
-          Back to AI Studio
-        </Link>
+          Back
+        </button>
       </div>
 
       {/* Page Title */}
