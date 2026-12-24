@@ -15,6 +15,7 @@ import { PreferencesForm } from '@/components/user/preferences-form';
 import { AccountDetails } from '@/components/user/account-details';
 import { PlaybackSettingsInfo } from '@/components/user/playback-settings-info';
 import { ReleaseAlertsSetting } from '@/components/user/release-alerts-setting';
+import { AndroidAppSetting } from '@/components/user/android-app-setting';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ErrorState } from '@/components/ui/error-state';
 import { cn } from '@/lib/utils/cn';
@@ -122,6 +123,7 @@ function SettingsContent() {
             <div className="space-y-6">
               <PreferencesForm />
               <ReleaseAlertsSetting />
+              <AndroidAppSetting />
             </div>
           )}
           {activeTab === 'profile' && <EditProfileForm user={displayUser} />}

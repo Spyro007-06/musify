@@ -28,7 +28,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   // Never intercept API calls or audio/image streams — they need to stay
   // live and Saavn's CDN responses are far too large to cache wholesale.
-  if (url.pathname.startsWith('/api/') || url.origin !== self.location.origin) return;
+  // Nor the Android app's download: a saved copy could be an old version.
+  if (url.pathname.startsWith('/api/') || url.pathname.endsWith('.apk') || url.origin !== self.location.origin) return;
 
   const network = fetch(request).then((response) => {
     // Only good responses are kept: a cached error page would be what shows offline.

@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The release key lives outside this public repo; see android/README.md.
+def signing = new Properties()
+def signingFile = new File(rootDir, '../../musify-android-signing/keystore.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace 'app.vercel.musify_adv'
+    compileSdk { version = release(36) { minorApiLevel = 1 } }
+
+    defaultConfig {
+        applicationId 'app.vercel.musify_adv' // never change: phones would see a different app
+        minSdk 26
+        targetSdk 36
+        versionCode 1 // raise for every published APK
+        versionName '1.0.0'
+    }
+
+    signingConfigs {
+        release {
+            if (signingFile.exists()) {
+                storeFile new File(signingFile.parentFile, 'musify.jks')
+                storePassword signing.password
+                keyAlias 'musify'
+                keyPassword signing.password
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.release
+        }
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0'
+}
+
+// Builds the signed APK and puts it where the website serves it (/musify.apk).
+tasks.register('publishApk', Copy) {
+    doFirst { if (!signingFile.exists()) throw new GradleException("No signing key at $signingFile") }
+    dependsOn 'assembleRelease'
+    from layout.buildDirectory.file('outputs/apk/release/app-release.apk')
+    into "$rootDir/../frontend/public"
+    rename { 'musify.apk' }
+}

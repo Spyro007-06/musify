@@ -32,6 +32,7 @@
 ```
 Backend/    Express API — routes, controllers, services, Prisma schema
 frontend/   Next.js app — route groups: (marketing), (auth), (app)
+android/    Android app (APK) that wraps the live site — see android/README.md
 ```
 
 📖 See [Backend/API_CONTRACT.md](Backend/API_CONTRACT.md) and [Backend/RUNBOOK.md](Backend/RUNBOOK.md) for API and ops details, and [frontend/README.md](frontend/README.md) for frontend architecture.
