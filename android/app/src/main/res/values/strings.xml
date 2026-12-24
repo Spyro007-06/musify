@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">MUSIFY</string>
+    <!-- The app's half of the app/site link; the site's half is frontend/public/.well-known/assetlinks.json -->
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://musify-adv.vercel.app\"}}]</string>
+    <!-- Same as share_target in frontend/app/manifest.ts, with the full address -->
+    <string name="share_target" translatable="false">{\"action\":\"https://musify-adv.vercel.app/share\",\"method\":\"GET\",\"params\":{\"title\":\"title\",\"text\":\"text\",\"url\":\"url\"}}</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The logo from frontend/public/icons/icon-512.png -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="192dp" android:height="192dp"
+    android:viewportWidth="512" android:viewportHeight="512">
+    <path android:strokeColor="#76E3C1" android:strokeLineCap="round" android:strokeWidth="45" android:pathData="M105.5,104.5V407.5" />
+    <path android:strokeColor="#76E3C1" android:strokeLineCap="round" android:strokeWidth="41" android:pathData="M158.5,145.5V363.5" />
+    <path android:strokeColor="#76E3C1" android:strokeLineCap="round" android:strokeWidth="39" android:pathData="M207.5,196.5V302.5" />
+    <path android:strokeColor="#76E3C1" android:strokeLineCap="round" android:strokeWidth="40" android:pathData="M256,237V333" />
+    <path android:strokeColor="#76E3C1" android:strokeLineCap="round" android:strokeWidth="40" android:pathData="M305,197V302" />
+    <path android:strokeColor="#76E3C1" android:strokeLineCap="round" android:strokeWidth="40" android:pathData="M354,145V364" />
+    <path android:strokeColor="#76E3C1" android:strokeLineCap="round" android:strokeWidth="45" android:pathData="M406.5,104.5V407.5" />
+</vector>

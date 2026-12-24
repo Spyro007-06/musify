@@ -124,6 +124,12 @@ function LoginForm() {
           Sign up
         </Link>
       </p>
+      <p className="mt-3 text-center text-xs text-neutral-400 [@media(display-mode:standalone)]:hidden">
+        On Android?{' '}
+        <a href="/musify.apk" download className="font-semibold text-white underline hover:text-neutral-200">
+          Get the app
+        </a>
+      </p>
     </div>
   );
 }

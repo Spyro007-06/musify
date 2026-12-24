@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.musify_adv",
+      "sha256_cert_fingerprints": ["FC:00:C8:DB:BD:2D:85:50:B2:71:95:86:E9:72:FF:9A:AD:AD:84:EF:D2:16:C7:CD:5A:56:47:92:1C:E2:6D:82"]
+    }
+  }
+]
