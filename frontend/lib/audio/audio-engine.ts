@@ -18,6 +18,10 @@ const STALL_MS = 1000;
 const STALLS_BEFORE_DOWNGRADE = 2;
 const SONGS_BEFORE_UPGRADE = 3;
 const MAX_RETRIES = 3;
+// Playing, but no sound and no new data for this long: the connection is dead, though no error said so.
+const STUCK_MS = 5000;
+// shortcut: after a longer pause iOS freezes the app and Play needs it opened; raise it if that matters more than battery.
+const STAY_AWAKE_MS = 10 * 60_000;
 
 /** JioSaavn serves each song at several bitrates under the same path: …_320.mp4, …_160.mp4, …_96.mp4. */
 const BITRATES = [320, 160, 96];
@@ -90,6 +94,9 @@ export class AudioEngine {
   private troubled = false;
   private cleanSongs = 0;
   private retriesThisSong = 0;
+  private stuckTimer: ReturnType<typeof setTimeout> | null = null;
+  private awake: AudioContext | null = null;
+  private awakeTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(events: AudioEngineEvents = {}) {
     this.events = events;
@@ -168,22 +175,33 @@ export class AudioEngine {
     });
 
     el.addEventListener('play', () => {
-      if (isActive()) this.events.onPlay?.();
+      if (!isActive()) return;
+      this.watchForStuck(el);
+      this.events.onPlay?.();
     });
 
     el.addEventListener('pause', () => {
-      if (isActive()) this.events.onPause?.();
+      if (!isActive()) return;
+      this.stayAwake(); // also when iOS paused it: headphones unplugged, a call
+      this.events.onPause?.();
     });
 
     el.addEventListener('waiting', () => {
       if (!isActive()) return;
+      this.watchForStuck(el);
       // Mid-song only: buffering at the start or after a seek is expected.
       if (!el.seeking && el.currentTime > 1) this.stallStartedAt = performance.now();
       this.events.onWaiting?.();
     });
 
+    // Data still arriving is a slow connection, not a dead one: give it more time.
+    el.addEventListener('progress', () => {
+      if (isActive() && this.stuckTimer) this.watchForStuck(el);
+    });
+
     el.addEventListener('playing', () => {
       if (!isActive()) return;
+      this.stopStayingAwake();
       if (this.stallStartedAt && performance.now() - this.stallStartedAt >= STALL_MS) {
         this.troubled = true;
         if (++this.stallsThisSong >= STALLS_BEFORE_DOWNGRADE) this.downgrade(el);
@@ -266,6 +284,52 @@ export class AudioEngine {
     return false;
   }
 
+  /**
+   * iOS freezes a web app 10 seconds after its sound stops. Play on the lock
+   * screen then reaches nobody: the timer runs, in silence, until the app is
+   * opened (https://bugs.webkit.org/show_bug.cgi?id=243258). So while a song
+   * is paused, output a constant level far below hearing: it has to be Web
+   * Audio (a second audio element would take over the lock screen) and not
+   * exactly zero (iOS counts that as no sound).
+   */
+  private stayAwake() {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (this.volumeIsSettable || !session) return; // only iOS needs it
+    if (!this.awake) {
+      session.type = 'playback'; // allowed to sound in the background
+      this.awake = new AudioContext();
+      const level = new ConstantSourceNode(this.awake, { offset: 0.0001 });
+      level.connect(this.awake.destination);
+      level.start();
+    }
+    this.awake.resume().catch(() => {});
+    clearTimeout(this.awakeTimer);
+    this.awakeTimer = setTimeout(() => this.stopStayingAwake(), STAY_AWAKE_MS);
+  }
+
+  private stopStayingAwake() {
+    clearTimeout(this.awakeTimer);
+    this.awake?.suspend().catch(() => {});
+  }
+
+  /**
+   * A connection that died while the song was paused leaves play() waiting
+   * for data forever, with no error: the phone shows it playing (its timer
+   * runs by itself) in silence. Reconnect, and after MAX_RETRIES say so.
+   */
+  private watchForStuck(el: HTMLAudioElement) {
+    if (this.stuckTimer) clearTimeout(this.stuckTimer);
+    const at = el.currentTime;
+    this.stuckTimer = setTimeout(() => {
+      this.stuckTimer = null;
+      if (el !== this.audio || el.paused || el.currentTime !== at) return;
+      this.troubled = true;
+      if (++this.retriesThisSong <= MAX_RETRIES) return this.reconnect(el);
+      el.pause();
+      this.events.onError?.(new Error('The connection was lost. Press play to try again.'));
+    }, STUCK_MS);
+  }
+
   /** Reloads the song at the spot it broke, once the network is back (or after a short wait). */
   private reconnect(el: HTMLAudioElement) {
     const at = el.currentTime;
@@ -273,9 +337,10 @@ export class AudioEngine {
     const resume = () => {
       // The listener moved on meanwhile (the element may even be active again, with another song).
       if (el !== this.audio || el.src !== src) return;
+      const { paused } = el; // paused meanwhile: be ready at the spot, but stay quiet
       el.load();
       el.currentTime = at;
-      el.play().catch(() => {});
+      if (!paused) el.play().catch(() => {});
     };
     if (navigator.onLine) setTimeout(resume, 1000 * this.retriesThisSong);
     else window.addEventListener('online', resume, { once: true });
@@ -338,6 +403,7 @@ export class AudioEngine {
   public async play(): Promise<boolean> {
     const audio = this.audio;
     if (!audio) return false;
+    this.retriesThisSong = 0; // a new press of Play gets its own retries
     try {
       await audio.play();
       return true;
@@ -369,6 +435,7 @@ export class AudioEngine {
   public pause() {
     if (!this.audio) return;
     this.endFade();
+    if (!this.audio.paused) this.stayAwake(); // here too: iOS only allows the first one inside the tap itself
     this.audio.pause();
   }
 
@@ -409,6 +476,7 @@ export class AudioEngine {
 
   public destroy() {
     this.endFade();
+    this.stopStayingAwake();
     for (const el of this.elements) {
       el.pause();
       el.src = '';
@@ -491,5 +559,26 @@ if (typeof process !== 'undefined' && process.argv?.[1]?.endsWith('audio-engine.
   for (let i = 0; i < 3; i++) state = stepAfterSong(state.step, state.clean, false);
   check(state.step === 1, 'three smooth songs step up once');
   check(stepAfterSong(0, 5, false).step === 0, 'never above the best step');
+
+  // Silent with no data: reconnects MAX_RETRIES times, then stops and says so. Moving or paused: left alone.
+  let expire = () => {};
+  globalThis.setTimeout = ((fn: () => void) => ((expire = fn), 1)) as unknown as typeof setTimeout;
+  let reconnects = 0;
+  let lost = 0;
+  const el = { currentTime: 30, paused: false, pause: () => (el.paused = true) };
+  engine['elements'] = [el as unknown as HTMLAudioElement];
+  engine['reconnect'] = () => void reconnects++;
+  engine.updateEvents({ onError: () => lost++ });
+  const watch = (meanwhile = () => {}) => {
+    engine['watchForStuck'](el as unknown as HTMLAudioElement);
+    meanwhile();
+    expire();
+  };
+  watch(() => (el.currentTime = 31));
+  watch(() => (el.paused = true));
+  check(reconnects === 0, 'a song that moves or is paused is not stuck');
+  el.paused = false;
+  for (let i = 0; i <= MAX_RETRIES; i++) watch();
+  check(reconnects === MAX_RETRIES && lost === 1 && el.paused, 'a stuck song reconnects, then stops with a message');
   console.log('audio-engine self-check passed');
 }
