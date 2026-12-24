@@ -121,6 +121,7 @@ export function TrackRow({
   return (
     <>
       <div
+        data-plays
         onClick={handleClick}
         className={cn(
           'group flex items-center justify-between rounded-xl px-3 py-2 text-sm',

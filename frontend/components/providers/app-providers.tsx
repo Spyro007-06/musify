@@ -43,6 +43,54 @@ function ServiceWorkerRegistrar() {
   return null;
 }
 
+type LaunchWindow = Window & { launchQueue?: { setConsumer(open: (launch: { targetURL?: string }) => void): void } };
+
+// The launch that loaded this page is reported too; it is already on screen.
+let sawFirstLaunch = false;
+
+// Buttons that get a light vibration, by their label; song rows and cards carry data-plays instead.
+const VIBRATES = /^(Play|Pause|Shuffle play|Like|Unlike|Next track|Previous track)\b/;
+
+/** What makes the installed app (Android APK, see /android) behave like one. */
+function InstalledApp() {
+  const router = useRouter();
+  useEffect(() => {
+    // A link, shared song or icon shortcut while the app is open comes here
+    // instead of reloading the page, so the music keeps playing.
+    (window as LaunchWindow).launchQueue?.setConsumer(({ targetURL }) => {
+      if (!targetURL) return;
+      const isFirst = !sawFirstLaunch && targetURL === performance.getEntriesByType('navigation')[0]?.name;
+      sawFirstLaunch = true;
+      const url = new URL(targetURL);
+      // The app icon always asks for /home; keep the page that was open, as Android apps do.
+      if (isFirst || url.origin !== window.location.origin || url.pathname === '/home') return;
+      router.push(url.pathname + url.search);
+    });
+
+    const inApp = () => window.matchMedia('(display-mode: standalone) and (pointer: coarse)').matches;
+
+    // No browser menu ("Open in new tab", "Copy link") on a long press.
+    const onContextMenu = (event: MouseEvent) => {
+      if (inApp() && !(event.target as Element).closest('input, textarea')) event.preventDefault();
+    };
+    const onClick = (event: MouseEvent) => {
+      const pressed = (event.target as Element).closest('button, a, [data-plays]');
+      if (!pressed || !inApp()) return;
+      if (pressed.hasAttribute('data-plays') || VIBRATES.test(pressed.getAttribute('aria-label') ?? '')) {
+        navigator.vibrate?.(15);
+      }
+    };
+    document.addEventListener('contextmenu', onContextMenu);
+    // Capture: many of these buttons stop the click from bubbling.
+    document.addEventListener('click', onClick, true);
+    return () => {
+      document.removeEventListener('contextmenu', onContextMenu);
+      document.removeEventListener('click', onClick, true);
+    };
+  }, [router]);
+  return null;
+}
+
 const isAuthRejection = (err: unknown) => err instanceof ApiError && err.status >= 400 && err.status < 500;
 
 // The backend (Render free tier) sleeps when idle, and every request through
@@ -147,6 +195,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
       <SessionInitializer>
         <AudioEngineManager />
         <ServiceWorkerRegistrar />
+        <InstalledApp />
         {children}
         <ToastViewport />
       </SessionInitializer>

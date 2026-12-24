@@ -9,6 +9,8 @@ const mint = {
 };
 
 const config: Config = {
+  // On touchscreens a tapped button would otherwise stay in its hover style.
+  future: { hoverOnlyWhenSupported: true },
   content: [
     './app/**/*.{js,ts,jsx,tsx,mdx}',
     './components/**/*.{js,ts,jsx,tsx,mdx}',
