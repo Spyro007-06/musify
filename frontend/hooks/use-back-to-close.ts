@@ -27,8 +27,9 @@ export function useBackToClose(open: boolean, close: () => void) {
     window.history.pushState({ musifyOverlay: id }, '');
 
     let closedByBack = false;
-    const onPopState = () => {
-      if (openOverlays[openOverlays.length - 1] !== id) return;
+    const onPopState = (event: PopStateEvent) => {
+      // Landing on this overlay's own entry means the one above it closed (the queue over the player).
+      if (openOverlays[openOverlays.length - 1] !== id || event.state?.musifyOverlay === id) return;
       closedByBack = true;
       closeRef.current();
     };

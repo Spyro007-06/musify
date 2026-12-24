@@ -77,7 +77,7 @@ function InstalledApp() {
       const pressed = (event.target as Element).closest('button, a, [data-plays]');
       if (!pressed || !inApp()) return;
       if (pressed.hasAttribute('data-plays') || VIBRATES.test(pressed.getAttribute('aria-label') ?? '')) {
-        navigator.vibrate?.(15);
+        navigator.vibrate?.(30);
       }
     };
     document.addEventListener('contextmenu', onContextMenu);
