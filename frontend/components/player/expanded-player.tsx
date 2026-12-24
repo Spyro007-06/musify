@@ -42,7 +42,7 @@ export function ExpandedPlayer() {
   // Handle Escape key to dismiss and body scroll lock
   React.useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isExpanded && !isAddToPlaylistOpen) {
+      if (e.key === 'Escape' && isExpanded && !isAddToPlaylistOpen && !usePlayerStore.getState().isQueueOpen) {
         closeExpanded();
       }
     };
