@@ -1021,7 +1021,7 @@ usePlayerStore.subscribe((state, prev) => {
 
 /** On logout: stop and forget what was playing, so the next person doesn't see it. */
 export function resetPlayerSession() {
-  getAudioEngine().pause();
+  getAudioEngine().pause(false);
   resumeAt = 0;
   usePlayerStore.setState({
     currentTrack: null, streamUrl: null, queue: [], originalQueue: [], currentIndex: -1, userQueue: [],
