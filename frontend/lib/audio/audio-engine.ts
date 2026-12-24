@@ -21,7 +21,7 @@ const MAX_RETRIES = 3;
 // Playing, but no sound and no new data for this long: the connection is dead, though no error said so.
 const STUCK_MS = 5000;
 // shortcut: after a longer pause iOS freezes the app and Play needs it opened; raise it if that matters more than battery.
-const STAY_AWAKE_MS = 10 * 60_000;
+const HOLD_MS = 10 * 60_000;
 
 /** JioSaavn serves each song at several bitrates under the same path: …_320.mp4, …_160.mp4, …_96.mp4. */
 const BITRATES = [320, 160, 96];
@@ -49,6 +49,38 @@ export function stepAfterSong(step: number, clean: number, troubled: boolean): {
   if (troubled) return { step, clean: 0 };
   if (step > 0 && clean + 1 >= SONGS_BEFORE_UPGRADE) return { step: step - 1, clean: 0 };
   return { step, clean: step > 0 ? clean + 1 : 0 };
+}
+
+interface Held {
+  src: string;
+  at: number;
+  duration: number;
+  since: number;
+}
+
+let silentClipUrl = '';
+/** Two seconds of silence. (iOS won't loop the zero-length SILENT_WAV.) */
+function silentClip(): string {
+  if (!silentClipUrl) {
+    const rate = 8000;
+    const bytes = rate * 2 * 2; // 2 seconds, 16-bit mono
+    const wav = new DataView(new ArrayBuffer(44 + bytes));
+    const text = (at: number, s: string) => [...s].forEach((ch, i) => wav.setUint8(at + i, ch.charCodeAt(0)));
+    text(0, 'RIFF');
+    wav.setUint32(4, 36 + bytes, true);
+    text(8, 'WAVEfmt ');
+    wav.setUint32(16, 16, true);
+    wav.setUint16(20, 1, true); // PCM
+    wav.setUint16(22, 1, true); // mono
+    wav.setUint32(24, rate, true);
+    wav.setUint32(28, rate * 2, true);
+    wav.setUint16(32, 2, true);
+    wav.setUint16(34, 16, true);
+    text(36, 'data');
+    wav.setUint32(40, bytes, true);
+    silentClipUrl = URL.createObjectURL(new Blob([wav.buffer as ArrayBuffer], { type: 'audio/wav' }));
+  }
+  return silentClipUrl;
 }
 
 interface Fade {
@@ -95,8 +127,9 @@ export class AudioEngine {
   private cleanSongs = 0;
   private retriesThisSong = 0;
   private stuckTimer: ReturnType<typeof setTimeout> | null = null;
-  private awake: AudioContext | null = null;
-  private awakeTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The song iOS believes is paused, while its element loops silence (see hold). */
+  private held: Held | null = null;
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(events: AudioEngineEvents = {}) {
     this.events = events;
@@ -154,8 +187,8 @@ export class AudioEngine {
   }
 
   private setupListeners(el: HTMLAudioElement) {
-    // The silent priming clip's events (play, pause, ended) aren't the app's business.
-    const isActive = () => el === this.audio && el.src !== SILENT_WAV;
+    // The silent clips' events (play, pause, ended) aren't the app's business.
+    const isActive = () => el === this.audio && el.src !== SILENT_WAV && !this.held;
 
     el.addEventListener('timeupdate', () => {
       if (!isActive()) return;
@@ -181,9 +214,7 @@ export class AudioEngine {
     });
 
     el.addEventListener('pause', () => {
-      if (!isActive()) return;
-      this.stayAwake(); // also when iOS paused it: headphones unplugged, a call
-      this.events.onPause?.();
+      if (isActive()) this.events.onPause?.();
     });
 
     el.addEventListener('waiting', () => {
@@ -201,7 +232,6 @@ export class AudioEngine {
 
     el.addEventListener('playing', () => {
       if (!isActive()) return;
-      this.stopStayingAwake();
       if (this.stallStartedAt && performance.now() - this.stallStartedAt >= STALL_MS) {
         this.troubled = true;
         if (++this.stallsThisSong >= STALLS_BEFORE_DOWNGRADE) this.downgrade(el);
@@ -211,7 +241,7 @@ export class AudioEngine {
     });
 
     el.addEventListener('error', () => {
-      if (el.src === SILENT_WAV) return;
+      if (el.src === SILENT_WAV || this.held) return;
       if (!isActive()) {
         // A failed preload: don't switch to this element for that song.
         if (el === this.standby) this.preloadedSrc = '';
@@ -285,31 +315,52 @@ export class AudioEngine {
   }
 
   /**
-   * iOS freezes a web app 10 seconds after its sound stops. Play on the lock
-   * screen then reaches nobody: the timer runs, in silence, until the app is
-   * opened (https://bugs.webkit.org/show_bug.cgi?id=243258). So while a song
-   * is paused, output a constant level far below hearing: it has to be Web
-   * Audio (a second audio element would take over the lock screen) and not
-   * exactly zero (iOS counts that as no sound).
+   * iOS drops a paused element's decoder within seconds of locking, and
+   * freezes the app soon after: Play then moves the timer in silence
+   * (https://bugs.webkit.org/show_bug.cgi?id=243258). So there the element
+   * never really pauses: it loops a silent clip until Play puts the song
+   * back. It has to be the same element; a second one, or Web Audio, doesn't
+   * save this one.
    */
-  private stayAwake() {
-    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-    if (this.volumeIsSettable || !session) return; // only iOS needs it
-    if (!this.awake) {
-      session.type = 'playback'; // allowed to sound in the background
-      this.awake = new AudioContext();
-      const level = new ConstantSourceNode(this.awake, { offset: 0.0001 });
-      level.connect(this.awake.destination);
-      level.start();
-    }
-    this.awake.resume().catch(() => {});
-    clearTimeout(this.awakeTimer);
-    this.awakeTimer = setTimeout(() => this.stopStayingAwake(), STAY_AWAKE_MS);
+  private hold(el: HTMLAudioElement) {
+    const held: Held = { src: el.src, at: el.currentTime, duration: el.duration || 0, since: performance.now() };
+    this.held = held;
+    el.loop = true;
+    el.muted = false; // a muted element doesn't count as playing
+    el.src = silentClip();
+    const giveUp = () => {
+      if (this.held !== held) return;
+      this.unhold(el);
+      el.pause();
+    };
+    el.play().catch(giveUp);
+    this.holdTimer = setTimeout(giveUp, HOLD_MS);
+    this.events.onPause?.();
   }
 
-  private stopStayingAwake() {
-    clearTimeout(this.awakeTimer);
-    this.awake?.suspend().catch(() => {});
+  /** Puts the held song back at its spot, not yet playing. */
+  private unhold(el: HTMLAudioElement) {
+    const held = this.held;
+    if (!held) return;
+    this.dropHold(el);
+    el.src = held.src;
+    el.currentTime = held.at;
+  }
+
+  private dropHold(el: HTMLAudioElement) {
+    clearTimeout(this.holdTimer);
+    this.held = null;
+    el.loop = false;
+    this.applyVolumes();
+  }
+
+  /**
+   * Paused, but playing the silent clip (see hold). Headphone buttons then
+   * send "pause" for what is meant as Play. Not in the first moment: some
+   * send the same press twice.
+   */
+  public isHolding(): boolean {
+    return this.held !== null && performance.now() - this.held.since > 500;
   }
 
   /**
@@ -322,7 +373,7 @@ export class AudioEngine {
     const at = el.currentTime;
     this.stuckTimer = setTimeout(() => {
       this.stuckTimer = null;
-      if (el !== this.audio || el.paused || el.currentTime !== at) return;
+      if (el !== this.audio || this.held || el.paused || el.currentTime !== at) return;
       this.troubled = true;
       if (++this.retriesThisSong <= MAX_RETRIES) return this.reconnect(el);
       el.pause();
@@ -364,6 +415,7 @@ export class AudioEngine {
     const outgoing = this.audio;
     if (!outgoing) return;
     if (this.currentSrc === src && outgoing.src) return;
+    if (this.held) this.dropHold(outgoing);
 
     const fadeMs = this.crossfadeNextLoadMs;
     this.crossfadeNextLoadMs = 0;
@@ -404,6 +456,7 @@ export class AudioEngine {
     const audio = this.audio;
     if (!audio) return false;
     this.retriesThisSong = 0; // a new press of Play gets its own retries
+    this.unhold(audio);
     try {
       await audio.play();
       return true;
@@ -432,10 +485,13 @@ export class AudioEngine {
     }
   }
 
-  public pause() {
+  /** `keepReady` false: nobody will press Play on this again (logout). */
+  public pause(keepReady = true) {
     if (!this.audio) return;
     this.endFade();
-    if (!this.audio.paused) this.stayAwake(); // here too: iOS only allows the first one inside the tap itself
+    if (this.held && keepReady) return;
+    if (this.held) this.dropHold(this.audio);
+    else if (keepReady && !this.volumeIsSettable && !this.audio.paused) return this.hold(this.audio); // iOS
     this.audio.pause();
   }
 
@@ -443,8 +499,9 @@ export class AudioEngine {
     const audio = this.audio;
     if (!audio) return;
     this.endFade();
-    const clamped = Math.max(0, Math.min(seconds, audio.duration || seconds));
-    audio.currentTime = clamped;
+    const clamped = Math.max(0, Math.min(seconds, (this.held ? this.held.duration : audio.duration) || seconds));
+    if (this.held) this.held.at = clamped;
+    else audio.currentTime = clamped;
   }
 
   public setVolume(volume: number) {
@@ -458,11 +515,11 @@ export class AudioEngine {
   }
 
   public getCurrentTime(): number {
-    return this.audio?.currentTime || 0;
+    return this.held?.at ?? (this.audio?.currentTime || 0);
   }
 
   public getDuration(): number {
-    return this.audio?.duration || 0;
+    return this.held?.duration ?? (this.audio?.duration || 0);
   }
 
   /** The loaded source itself failed (bad URL, unsupported) — unlike a blocked autoplay. */
@@ -471,12 +528,12 @@ export class AudioEngine {
   }
 
   public isPaused(): boolean {
-    return this.audio?.paused ?? true;
+    return this.held !== null || (this.audio?.paused ?? true);
   }
 
   public destroy() {
     this.endFade();
-    this.stopStayingAwake();
+    clearTimeout(this.holdTimer);
     for (const el of this.elements) {
       el.pause();
       el.src = '';
@@ -580,5 +637,18 @@ if (typeof process !== 'undefined' && process.argv?.[1]?.endsWith('audio-engine.
   el.paused = false;
   for (let i = 0; i <= MAX_RETRIES; i++) watch();
   check(reconnects === MAX_RETRIES && lost === 1 && el.paused, 'a stuck song reconnects, then stops with a message');
+
+  // iOS (volume not settable, as in this engine): a pause swaps in silence, Play puts the song back at its spot.
+  const phone = { src: song, currentTime: 30, duration: 200, paused: false, loop: false, muted: false, volume: 1,
+    pause: () => (phone.paused = true), play: async () => void (phone.paused = false) };
+  engine['elements'] = [phone as unknown as HTMLAudioElement];
+  engine.pause();
+  check(phone.src !== song && phone.loop && !phone.paused && engine.isPaused(), 'paused, but still sounding to iOS');
+  engine.seek(90);
+  void engine.play();
+  check(phone.src === song && !phone.loop && phone.currentTime === 90 && !engine.isPaused(), 'plays on where it was sought to');
+  engine.pause();
+  engine.pause(false);
+  check(phone.paused && !phone.loop && !engine.isHolding(), 'logout really stops it');
   console.log('audio-engine self-check passed');
 }

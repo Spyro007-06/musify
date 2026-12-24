@@ -43,8 +43,9 @@ export function useAudio() {
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
-    return usePlayerStore.subscribe(({ duration, currentTime }, prev) => {
-      if (duration === prev.duration && currentTime === prev.currentTime) return;
+    return usePlayerStore.subscribe(({ duration, currentTime, isPlaying }, prev) => {
+      // isPlaying too: on iOS a pause swaps in a silent clip, whose length and time must not show.
+      if (duration === prev.duration && currentTime === prev.currentTime && isPlaying === prev.isPlaying) return;
       // Re-assert from the element actually playing: a play/pause event missed in the
       // background (or a gapless switch to the other element) left iOS showing "paused".
       navigator.mediaSession.playbackState = getAudioEngine().isPaused() ? 'paused' : 'playing';
@@ -68,7 +69,13 @@ export function useAudio() {
     // the OS can disagree, and a toggle then turns a "play" gesture into a pause.
     const { resume, pause, nextTrack: goNext, previousTrack, seek } = usePlayerStore.getState();
     navigator.mediaSession.setActionHandler('play', () => resume());
-    navigator.mediaSession.setActionHandler('pause', () => pause());
+    navigator.mediaSession.setActionHandler('pause', () => {
+      // On iOS a paused song still sounds (silently) to the phone, so a press on
+      // the headphones arrives as "pause". A phone call sends it too: not that one.
+      const { audioSession } = navigator as Navigator & { audioSession?: { state?: string } };
+      if (getAudioEngine().isHolding() && audioSession?.state !== 'interrupted') resume();
+      else pause();
+    });
     // Some Bluetooth devices send "stop"; without a handler it ends the session.
     try {
       navigator.mediaSession.setActionHandler('stop', () => pause());
