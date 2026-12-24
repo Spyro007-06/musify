@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Phones show four; the TWA library adds its own "Site Settings" as the fourth. -->
+<!-- Long-press on the app icon. ShortcutTrampolineActivity opens these in the running app, so the music keeps playing. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="search" android:icon="@drawable/shortcut_search" android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.vercel.musify_adv"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
+            android:data="https://musify-adv.vercel.app/search" />
+    </shortcut>
+    <shortcut android:shortcutId="liked" android:icon="@drawable/shortcut_liked" android:shortcutShortLabel="@string/shortcut_liked">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.vercel.musify_adv"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
+            android:data="https://musify-adv.vercel.app/library/liked" />
+    </shortcut>
+    <shortcut android:shortcutId="downloads" android:icon="@drawable/shortcut_downloads" android:shortcutShortLabel="@string/shortcut_downloads">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.vercel.musify_adv"
+            android:targetClass="com.google.androidbrowserhelper.trusted.ShortcutTrampolineActivity"
+            android:data="https://musify-adv.vercel.app/library/downloads" />
+    </shortcut>
+</shortcuts>

@@ -23,11 +23,20 @@ export function AppShell({ children, className }: AppShellProps) {
   const pathname = usePathname();
   useTrackNavigation();
   const mainRef = React.useRef<HTMLElement>(null);
-  const firstPath = React.useRef(pathname);
+  const lastPath = React.useRef(pathname);
 
   // After a page change, start keyboard and screen-reader users at the new page, not the old link.
   React.useEffect(() => {
-    if (pathname !== firstPath.current) mainRef.current?.focus({ preventScroll: true });
+    if (pathname === lastPath.current) return;
+    lastPath.current = pathname;
+    // A tapped alert, link or icon shortcut can change the page under the open player or queue.
+    const { closeExpanded, setQueueOpen } = usePlayerStore.getState();
+    closeExpanded();
+    setQueueOpen(false);
+    mainRef.current?.focus({ preventScroll: true });
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      mainRef.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: 'ease-out' });
+    }
   }, [pathname]);
 
   return (

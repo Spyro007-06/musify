@@ -43,6 +43,7 @@ export function TrackCard({ track, onPlay, className }: TrackCardProps) {
 
   return (
     <div
+      data-plays
       onClick={handleClick}
       className={cn(
         'group relative flex flex-col rounded-xl bg-neutral-900/40 p-3 border select-none',

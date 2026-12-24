@@ -3,7 +3,7 @@
 A signed APK that opens https://musify-adv.vercel.app full screen in the phone's own Chrome (a
 [Trusted Web Activity](https://developer.chrome.com/docs/android/trusted-web-activity)). Website deploys
 show up in the app by themselves. Rebuild it only when something in this folder changes: name, icon, colors,
-site address, permissions.
+site address, permissions, icon shortcuts.
 
 The website serves it at `/musify.apk` (`frontend/public/musify.apk`), linked from the login page and Settings.
 

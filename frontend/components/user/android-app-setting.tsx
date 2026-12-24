@@ -19,7 +19,8 @@ export function AndroidAppSetting() {
       </div>
       <p className="text-xs text-neutral-400 leading-relaxed">
         On your phone, open the downloaded file and let your browser install apps when Android asks. Needs Android 8 or
-        newer, with Chrome. The app always shows the latest Musify, so there is nothing to update.
+        newer, with Chrome. New Musify features arrive by themselves. If you installed the app before version 1.1, install
+        it again over the old one for icon shortcuts and music that keeps playing when you open a shared song.
       </p>
     </div>
   );
