@@ -7,13 +7,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
 import { ApiError } from '@/types/api';
 import { Alert } from '@/components/ui/alert';
+import { safeRedirect } from '@/lib/auth/safe-redirect';
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { login, isAuthenticated, isInitializing } = useAuth();
 
-  const redirectUrl = searchParams.get('redirect') || '/home';
+  const redirectUrl = safeRedirect(searchParams.get('redirect'));
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
