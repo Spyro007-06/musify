@@ -1,0 +1,11 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- For hot reload and debugging. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
+    <!-- Test builds draw with Skia: Impeller's gradients of three colours crash an emulator without a graphics card
+         (https://github.com/flutter/flutter/issues/197912). Phones and release builds are not affected. Can go with a
+         Flutter that has the fix of 16 December 2026. -->
+    <application>
+        <meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false"/>
+    </application>
+</manifest>
