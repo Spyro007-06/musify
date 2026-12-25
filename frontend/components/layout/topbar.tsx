@@ -34,7 +34,7 @@ function getPageTitle(pathname: string): string {
 
 export function Topbar({ className }: { className?: string }) {
   const pathname = usePathname();
-  const { user, isAuthenticated } = useAuthStore();
+  const { user, isAuthenticated, isOffline } = useAuthStore();
 
   const title = getPageTitle(pathname);
 
@@ -74,7 +74,7 @@ export function Topbar({ className }: { className?: string }) {
             <LanguageSelector />
             <UserMenu user={user} />
           </>
-        ) : (
+        ) : isOffline ? null : (
           <div className="flex items-center gap-2">
             <Link
               href={`/login?redirect=${encodeURIComponent(pathname)}`}

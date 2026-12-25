@@ -34,7 +34,7 @@ export function TrackRow({
   className,
 }: TrackRowProps) {
   const router = useRouter();
-  const { isAuthenticated } = useAuthStore();
+  const { isAuthenticated, isOffline } = useAuthStore();
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
@@ -82,7 +82,7 @@ export function TrackRow({
 
   const handleAddToPlaylistClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!isAuthenticated) {
+    if (!isAuthenticated && !isOffline) {
       router.push('/login');
       return;
     }

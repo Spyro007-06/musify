@@ -8,9 +8,9 @@ import { useAudio } from '@/hooks/use-audio';
 import { useAuthStore } from '@/stores/auth-store';
 import { usePlayerStore } from '@/stores/player-store';
 import { authApi } from '@/lib/api/auth';
-import { ApiError } from '@/types/api';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { clearCsrfToken } from '@/lib/auth/csrf';
+import { isAuthRejection, refreshWithRetry } from '@/lib/auth/refresh-with-retry';
 import { clearSessionMarker, hadSession, markSessionActive } from '@/lib/auth/session-marker';
 import { ToastViewport } from '@/components/ui/toast';
 import { AppSplash } from '@/components/layout/app-splash';
@@ -91,26 +91,8 @@ function InstalledApp() {
   return null;
 }
 
-const isAuthRejection = (err: unknown) => err instanceof ApiError && err.status >= 400 && err.status < 500;
-
-// The backend (Render free tier) sleeps when idle, and every request through
-// Vercel 502s for the ~30-50s it takes to wake. Keep the splash up and retry
-// instead of dropping a still-valid session onto the login page.
-const REFRESH_RETRY_DELAYS_MS = [2000, 4000, 8000, 15000, 30000]; // ~60s total
-
-async function refreshWithRetry(isMounted: () => boolean) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await authApi.refresh();
-    } catch (err) {
-      if (isAuthRejection(err) || attempt >= REFRESH_RETRY_DELAYS_MS.length || !isMounted()) throw err;
-      await new Promise((r) => setTimeout(r, REFRESH_RETRY_DELAYS_MS[attempt]));
-    }
-  }
-}
-
 function SessionInitializer({ children }: { children: ReactNode }) {
-  const { accessToken, isInitializing, setAuth, setAccessToken, setInitializing } = useAuthStore();
+  const { accessToken, isInitializing, isOffline, setAuth, setAccessToken, setInitializing, setOffline } = useAuthStore();
   const queryClient = useQueryClient();
   useCurrentUser();
 
@@ -123,7 +105,7 @@ function SessionInitializer({ children }: { children: ReactNode }) {
       // refresh cookie at all, so skip the doomed round-trip entirely for them.
       if (!accessToken && hadSession()) {
         try {
-          const res = await refreshWithRetry(() => mounted);
+          const res = await refreshWithRetry(authApi.refresh, () => mounted, setOffline);
           if (mounted && res.data?.accessToken) {
             // The refresh above rotated the refreshToken cookie, which the
             // backend's CSRF check uses as its session identifier — the
@@ -159,6 +141,8 @@ function SessionInitializer({ children }: { children: ReactNode }) {
           // permanently disable auto-login after one bad network blip.
           if (isAuthRejection(err)) {
             clearSessionMarker();
+            // A saved song may be playing since before the connection came back; the login page has no player.
+            usePlayerStore.getState().pause();
           }
         } finally {
           if (mounted) {
@@ -177,14 +161,14 @@ function SessionInitializer({ children }: { children: ReactNode }) {
     return () => {
       mounted = false;
     };
-  }, [accessToken, setAuth, setAccessToken, setInitializing, queryClient]);
+  }, [accessToken, setAuth, setAccessToken, setInitializing, setOffline, queryClient]);
 
   // Render children unconditionally and layer the splash on top instead of
   // swapping the tree for it — see AppSplash's doc comment for why.
   return (
     <>
       {children}
-      {isInitializing && <AppSplash />}
+      {isInitializing && !isOffline && <AppSplash />}
     </>
   );
 }

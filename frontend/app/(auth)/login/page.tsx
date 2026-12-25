@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Brand } from '@/components/layout/brand';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
+import { useAuthStore } from '@/stores/auth-store';
 import { ApiError } from '@/types/api';
 import { Alert } from '@/components/ui/alert';
 import { safeRedirect } from '@/lib/auth/safe-redirect';
@@ -13,6 +14,8 @@ function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { login, isAuthenticated, isInitializing } = useAuth();
+  // No one can log in without a connection, but the app can play the saved songs.
+  const isOffline = useAuthStore((s) => s.isOffline);
 
   const redirectUrl = safeRedirect(searchParams.get('redirect'));
 
@@ -22,12 +25,12 @@ function LoginForm() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isInitializing && isAuthenticated) {
+    if ((!isInitializing && isAuthenticated) || isOffline) {
       router.replace(redirectUrl);
     }
-  }, [isAuthenticated, isInitializing, router, redirectUrl]);
+  }, [isAuthenticated, isInitializing, isOffline, router, redirectUrl]);
 
-  if (isAuthenticated) {
+  if (isAuthenticated || isOffline) {
     return null;
   }
 
