@@ -6,7 +6,7 @@ import { withCache } from '@utils/cache';
 import { redis, redisEnabled } from '@config/redis';
 import { dedupeById } from '@utils/dedupe';
 import { env } from '@config/env';
-import { viaSaavnProxy } from '@utils/saavnProxy';
+import { viaSaavnProxy, withoutSimilarBios } from '@utils/saavnProxy';
 import { unescapeHtml } from '@utils/unescapeHtml';
 
 // Route jiosaavn-sdk's requests through the Mumbai relay when configured
@@ -14,6 +14,8 @@ import { unescapeHtml } from '@utils/unescapeHtml';
 if (env.SAAVN_PROXY_URL) {
   globalThis.fetch = viaSaavnProxy(globalThis.fetch, env.SAAVN_PROXY_URL, env.SAAVN_PROXY_KEY);
 }
+// Outside the relay's wrapper, so it sees the SDK's own URL.
+globalThis.fetch = withoutSimilarBios(globalThis.fetch);
 
 /**
  * Per-operation circuit breakers, so a burst of failures in one feature
