@@ -3,6 +3,7 @@
 import * as React from 'react';
 import Image, { ImageProps } from 'next/image';
 import { Music2 } from 'lucide-react';
+import { isUsableImage } from '@/lib/image-loader';
 import { cn } from '@/lib/utils/cn';
 
 export interface ImageWithFallbackProps extends Omit<ImageProps, 'src'> {
@@ -19,34 +20,25 @@ export function ImageWithFallback({
   className,
   ...props
 }: ImageWithFallbackProps) {
-  const [error, setError] = React.useState(false);
+  // 1: the size asked for failed (JioSaavn lacks some), so the original is tried. 2: that failed too.
+  const [failures, setFailures] = React.useState(0);
+  const error = failures >= 2;
 
-  // Reset error if src changes
+  // Start over if src changes
   React.useEffect(() => {
-    setError(false);
+    setFailures(0);
   }, [src]);
 
   // A load that failed while the tab was in the background (mobile browsers
   // suspend network there) gets another try when the user comes back.
   React.useEffect(() => {
     if (!error) return;
-    const retry = () => document.visibilityState === 'visible' && setError(false);
+    const retry = () => document.visibilityState === 'visible' && setFailures(0);
     document.addEventListener('visibilitychange', retry);
     return () => document.removeEventListener('visibilitychange', retry);
   }, [error]);
 
-  // next/image throws (crashing the whole page) on anything that isn't an
-  // absolute URL or root-relative path — and JioSaavn occasionally returns
-  // junk like an HTML error page as an image URL.
-  // (data: URLs are legit — uploaded avatars are stored that way.)
-  // JioSaavn's stand-ins for a missing photo (e.g. _i/3.0/artist-default-music.png, a bright
-  // white circle) get our own dark placeholder instead.
-  const isUsableSrc =
-    !!src &&
-    (src.startsWith('/') || /^(https?:\/\/|data:image\/)/.test(src)) &&
-    !/jiosaavn\.com\/_i\/3\.0\/[^/]*default/.test(src);
-
-  if (!isUsableSrc || error) {
+  if (!isUsableImage(src) || error) {
     return (
       <div
         className={cn(
@@ -63,10 +55,12 @@ export function ImageWithFallback({
 
   return (
     <Image
-      src={src!}
+      key={failures}
+      src={src}
+      unoptimized={failures > 0}
       alt={alt}
       className={className}
-      onError={() => setError(true)}
+      onError={() => setFailures((n) => n + 1)}
       {...props}
     />
   );

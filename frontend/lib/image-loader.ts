@@ -21,3 +21,15 @@ export default function imageLoader({ src, width }: { src: string; width: number
   }
   return url;
 }
+
+/**
+ * False for what can't be shown as a cover: next/image throws (crashing the
+ * whole page) on anything that isn't an absolute URL or root-relative path, and
+ * JioSaavn occasionally returns junk like an HTML error page as an image URL.
+ * (data: URLs are legit — uploaded avatars are stored that way.)
+ * Also false for JioSaavn's stand-ins for a missing photo
+ * (e.g. _i/3.0/artist-default-music.png), a nearly white square.
+ */
+export function isUsableImage(src?: string | null): src is string {
+  return !!src && /^(\/|https?:\/\/|data:image\/)/.test(src) && !/jiosaavn\.com\/_i\/3\.0\/[^/]*default/.test(src);
+}

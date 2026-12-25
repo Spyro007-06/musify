@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/player-store';
 import { getAudioEngine } from '@/lib/audio/audio-engine';
-import imageLoader from '@/lib/image-loader';
+import imageLoader, { isUsableImage } from '@/lib/image-loader';
 
 /**
  * useAudio wires the singleton AudioEngine to the Zustand player store.
@@ -31,13 +31,10 @@ export function useAudio() {
       title: currentTrack.title,
       artist: currentTrack.artists?.map((a) => a.name).join(', ') || 'Unknown Artist',
       album: currentTrack.album?.title || '',
-      artwork: currentTrack.artwork
-        ? [150, 500].map((size) => ({
-            src: imageLoader({ src: currentTrack.artwork!, width: size }),
-            sizes: `${size}x${size}`,
-            type: 'image/jpeg',
-          }))
-        : [],
+      // Only the 500px cover: the phone tries one and shows a blank if it fails, and JioSaavn lacks the 150px of some.
+      artwork: isUsableImage(currentTrack.artwork)
+        ? [{ src: imageLoader({ src: currentTrack.artwork, width: 500 }), sizes: '500x500' }]
+        : [{ src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' }],
     });
   }, [currentTrack]);
 
