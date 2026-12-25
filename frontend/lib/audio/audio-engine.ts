@@ -142,7 +142,10 @@ export class AudioEngine {
     }
     const probe = new Audio();
     probe.volume = 0.5;
-    this.volumeIsSettable = probe.volume === 0.5;
+    // Reading it back isn't enough: iPhones accept the value and undo it a moment later.
+    // shortcut: iPads let pages set volume, so they get none of the iOS handling here; add it if someone uses one.
+    const locked = CSS.supports('selector(:volume-locked)') && probe.matches(':volume-locked');
+    this.volumeIsSettable = probe.volume === 0.5 && !locked;
 
     const prime = () => {
       for (const el of this.elements) {
