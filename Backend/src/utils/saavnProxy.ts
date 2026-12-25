@@ -16,3 +16,20 @@ export function viaSaavnProxy(realFetch: typeof fetch, proxyUrl: string, key?: s
     return realFetch(proxyUrl + url.slice(JIOSAAVN_API.length), { ...init, headers });
   };
 }
+
+/**
+ * Removes the similar artists' bios from JioSaavn's artist answers. They are
+ * plain text, but jiosaavn-sdk 1.0.0 runs JSON.parse on them, so a single one
+ * failed the whole artist. Nothing here uses them.
+ * SDK 1.1.x copes by itself, but needs ~7x the CPU per song to decrypt audio
+ * links, which Render's free instance (0.1 CPU) can't spare.
+ */
+export function withoutSimilarBios(realFetch: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const res = await realFetch(input, init);
+    if (!String(input).startsWith(`${JIOSAAVN_API}?__call=artist.getArtistPageDetails&`)) return res;
+    const artist: any = await res.json();
+    for (const similar of artist?.similarArtists ?? []) delete similar.bio;
+    return Response.json(artist, { status: res.status });
+  };
+}
