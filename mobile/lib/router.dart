@@ -1,0 +1,76 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'app.dart';
+import 'frame.dart';
+import 'screens/album.dart';
+import 'screens/artist.dart';
+import 'screens/downloads.dart';
+import 'screens/home.dart';
+import 'screens/library.dart';
+import 'screens/login.dart';
+import 'screens/player.dart';
+import 'screens/playlist.dart';
+import 'screens/queue.dart';
+import 'screens/search.dart';
+
+/// The website's addresses. Without a login you can look around and listen; what is yours asks for one.
+/// Saved songs always open: the login may have run out since, and there may be no connection to renew it.
+GoRouter makeRouter({String? start}) => GoRouter(
+  initialLocation: start ?? (api.loggedIn || downloads.songs.isEmpty ? '/home' : '/library'),
+  redirect: (_, state) {
+    final path = state.matchedLocation;
+    if (api.loggedIn || path != '/home' && !path.startsWith('/library') || path == '/library/downloads') return null;
+    if (path == '/library' && downloads.songs.isNotEmpty) return '/library/downloads';
+    return '/login?redirect=${Uri.encodeComponent(path)}';
+  },
+  routes: [
+    ShellRoute(
+      builder: (_, state, child) => Frame(path: state.uri.path, child: child),
+      routes: [
+        _tab('/home', const HomeScreen()),
+        _tab('/search', const SearchScreen()),
+        _tab('/library', const LibraryScreen()),
+        GoRoute(path: '/library/liked', builder: (_, _) => const LikedScreen()),
+        GoRoute(path: '/library/playlists', builder: (_, _) => const PlaylistsScreen()),
+        GoRoute(path: '/library/recently-played', builder: (_, _) => const RecentScreen()),
+        GoRoute(path: '/library/downloads', builder: (_, _) => const DownloadsScreen()),
+        GoRoute(path: '/albums/:id', builder: (_, state) => AlbumScreen(state.pathParameters['id']!)),
+        GoRoute(path: '/artists/:id', builder: (_, state) => ArtistScreen(state.pathParameters['id']!)),
+        GoRoute(path: '/playlists/:id', builder: (_, state) => PlaylistScreen(state.pathParameters['id']!)),
+      ],
+    ),
+    GoRoute(
+      path: '/login',
+      builder: (_, state) => LoginScreen(next: state.uri.queryParameters['redirect']),
+    ),
+    GoRoute(
+      path: '/signup',
+      builder: (_, state) => SignUpScreen(next: state.uri.queryParameters['redirect']),
+    ),
+    GoRoute(path: '/player', pageBuilder: (_, state) => _fromBelow(state, const PlayerScreen())),
+    GoRoute(path: '/queue', pageBuilder: (_, state) => _fromBelow(state, const QueueScreen())),
+  ],
+);
+
+/// Tabs change without a movement: neither lies behind the other.
+GoRoute _tab(String path, Widget screen) => GoRoute(
+  path: path,
+  pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: screen),
+);
+
+Page<void> _fromBelow(GoRouterState state, Widget screen) => CustomTransitionPage(
+  key: state.pageKey,
+  opaque: false, // What lies behind shows while you pull it down.
+  child: screen,
+  transitionDuration: const Duration(milliseconds: 300),
+  reverseTransitionDuration: const Duration(milliseconds: 220),
+  transitionsBuilder: (context, animation, _, child) => MediaQuery.disableAnimationsOf(context)
+      ? child
+      : SlideTransition(
+          position: animation.drive(
+            Tween(begin: const Offset(0, 1), end: Offset.zero).chain(CurveTween(curve: Curves.easeOutCubic)),
+          ),
+          child: child,
+        ),
+);
