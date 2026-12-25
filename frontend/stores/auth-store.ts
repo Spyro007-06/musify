@@ -9,6 +9,8 @@ interface AuthState {
   csrfToken: string | null;
   isAuthenticated: boolean;
   isInitializing: boolean;
+  /** Starting up without a connection: the saved songs are shown until the session can be renewed. */
+  isOffline: boolean;
 
   setAuth: (user: User, accessToken?: string, refreshToken?: string) => void;
   setUser: (user: User | null) => void;
@@ -16,6 +18,7 @@ interface AuthState {
   setRefreshToken: (token: string | null) => void;
   setCsrfToken: (token: string | null) => void;
   setInitializing: (isInitializing: boolean) => void;
+  setOffline: () => void;
   logout: () => void;
 }
 
@@ -26,6 +29,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   csrfToken: null,
   isAuthenticated: false,
   isInitializing: true,
+  isOffline: false,
 
   setAuth: (user, accessToken, refreshToken) => {
     set({
@@ -34,6 +38,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       refreshToken: refreshToken || null,
       isAuthenticated: true,
       isInitializing: false,
+      isOffline: false,
     });
   },
 
@@ -60,7 +65,12 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   setInitializing: (isInitializing) => {
-    set({ isInitializing });
+    set({ isInitializing, isOffline: false });
+  },
+
+  setOffline: () => {
+    // Only while starting up: a late answer must not cover the app of someone already signed in.
+    set((s) => ({ isOffline: s.isInitializing }));
   },
 
   logout: () => {
@@ -72,6 +82,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       csrfToken: null,
       isAuthenticated: false,
       isInitializing: false,
+      isOffline: false,
     });
   },
 }));

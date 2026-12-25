@@ -12,12 +12,12 @@ import { useAuthStore } from '@/stores/auth-store';
  */
 export default function RootPage() {
   const router = useRouter();
-  const { isAuthenticated, isInitializing } = useAuthStore();
+  const { isAuthenticated, isInitializing, isOffline } = useAuthStore();
 
   useEffect(() => {
-    if (isInitializing) return;
-    router.replace(isAuthenticated ? '/home' : '/login');
-  }, [isAuthenticated, isInitializing, router]);
+    if (isInitializing && !isOffline) return;
+    router.replace(isAuthenticated || isOffline ? '/home' : '/login');
+  }, [isAuthenticated, isInitializing, isOffline, router]);
 
   return (
     <div

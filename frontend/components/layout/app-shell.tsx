@@ -9,7 +9,10 @@ import { MobileNav } from './mobile-nav';
 import { GlobalPlayer } from '@/components/player/global-player';
 import { TogetherBar } from '@/components/player/together-bar';
 import { DownloadProgress } from './download-progress';
+import { DownloadsList } from '@/components/music/downloads-list';
+import { Alert } from '@/components/ui/alert';
 import { DownloadChooser } from '@/hooks/use-download-track';
+import { useAuthStore } from '@/stores/auth-store';
 import { usePlayerStore } from '@/stores/player-store';
 import { cn } from '@/lib/utils/cn';
 
@@ -20,6 +23,7 @@ export interface AppShellProps {
 
 export function AppShell({ children, className }: AppShellProps) {
   const hasTrack = Boolean(usePlayerStore((s) => s.currentTrack));
+  const isOffline = useAuthStore((s) => s.isOffline);
   const pathname = usePathname();
   useTrackNavigation();
   const mainRef = React.useRef<HTMLElement>(null);
@@ -68,7 +72,16 @@ export function AppShell({ children, className }: AppShellProps) {
         >
           <DownloadProgress />
           <TogetherBar />
-          {children}
+          {isOffline ? (
+            <>
+              <Alert variant="info" className="mb-6">
+                No connection right now. Your saved songs still play, and everything else comes back by itself.
+              </Alert>
+              <DownloadsList />
+            </>
+          ) : (
+            children
+          )}
         </main>
       </div>
 

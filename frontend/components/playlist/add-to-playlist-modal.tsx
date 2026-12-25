@@ -6,6 +6,7 @@ import { usePlaylists, useAddTrackToPlaylist } from '@/hooks/use-playlists';
 import { ImageWithFallback } from '@/components/ui/image-with-fallback';
 import { Dialog, DialogHeader } from '@/components/ui/dialog';
 import { Alert } from '@/components/ui/alert';
+import { useAuthStore } from '@/stores/auth-store';
 import { toast } from '@/stores/toast-store';
 import { CreatePlaylistModal } from './create-playlist-modal';
 import { Track } from '@/types/track';
@@ -20,6 +21,7 @@ export interface AddToPlaylistModalProps {
 
 export function AddToPlaylistModal({ isOpen, onClose, track }: AddToPlaylistModalProps) {
   const { data: playlists, isLoading: isPlaylistsLoading } = usePlaylists();
+  const isOffline = useAuthStore((s) => s.isOffline);
   const addTrackMutation = useAddTrackToPlaylist();
 
   const [selectedPlaylistId, setSelectedPlaylistId] = React.useState<string | null>(null);
@@ -131,7 +133,7 @@ export function AddToPlaylistModal({ isOpen, onClose, track }: AddToPlaylistModa
 
           {!isPlaylistsLoading && userPlaylists.length === 0 && (
             <div className="text-center py-6 text-xs text-neutral-500">
-              No custom playlists found. Create one above!
+              {isOffline ? 'Your playlists will show here once you’re connected.' : 'No custom playlists found. Create one above!'}
             </div>
           )}
 

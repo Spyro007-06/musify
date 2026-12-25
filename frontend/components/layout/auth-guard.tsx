@@ -30,7 +30,7 @@ export function isRouteProtected(pathname: string): boolean {
 export function AuthGuard({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { isAuthenticated, isInitializing } = useAuthStore();
+  const { isAuthenticated, isInitializing, isOffline } = useAuthStore();
 
   const isProtected = isRouteProtected(pathname);
 
@@ -57,7 +57,7 @@ export function AuthGuard({ children }: { children: React.ReactNode }) {
   return (
     <>
       {children}
-      {isProtected && isInitializing && <AppSplash />}
+      {isProtected && isInitializing && !isOffline && <AppSplash />}
     </>
   );
 }
