@@ -1,12 +1,12 @@
 import { SearchService, SongService, DiscoverService, ArtistService, AlbumService, PlaylistService } from 'jiosaavn-sdk';
 import { logger } from '@utils/logger';
-import { resilientCall } from '@utils/resilience';
+import { isNotFound, resilientCall } from '@utils/resilience';
 import { SaavnUpstreamError } from '@utils/SaavnUpstreamError';
 import { withCache } from '@utils/cache';
 import { redis, redisEnabled } from '@config/redis';
 import { dedupeById } from '@utils/dedupe';
 import { env } from '@config/env';
-import { viaSaavnProxy, withoutSimilarBios } from '@utils/saavnProxy';
+import { viaSaavnProxy, withMissingSongs, withoutSimilarBios } from '@utils/saavnProxy';
 import { unescapeHtml } from '@utils/unescapeHtml';
 import { fixMojibake } from '@utils/fixMojibake';
 
@@ -15,8 +15,8 @@ import { fixMojibake } from '@utils/fixMojibake';
 if (env.SAAVN_PROXY_URL) {
   globalThis.fetch = viaSaavnProxy(globalThis.fetch, env.SAAVN_PROXY_URL, env.SAAVN_PROXY_KEY);
 }
-// Outside the relay's wrapper, so it sees the SDK's own URL.
-globalThis.fetch = withoutSimilarBios(globalThis.fetch);
+// Outside the relay's wrapper, so they see the SDK's own URL.
+globalThis.fetch = withMissingSongs(withoutSimilarBios(globalThis.fetch));
 
 /**
  * Per-operation circuit breakers, so a burst of failures in one feature
@@ -492,6 +492,7 @@ export class SaavnService {
       const songs = await resilientCall(SAAVN_BREAKER.TRACK, () => this.songService.getSongByIds({ songIds: id }));
       return songs && songs.length > 0 ? this.mapTrack(songs[0]) : null;
     } catch (error) {
+      if (isNotFound(error)) return null;
       logger.error(`❌ JioSaavn getTrack failed for ID ${id}:`, error);
       throw new SaavnUpstreamError(`JioSaavn is currently unavailable (track ${id}).`, error);
     }
@@ -508,6 +509,7 @@ export class SaavnService {
       const mapped = songs.map((s: any) => this.mapTrack(s)).filter(Boolean);
       return ids.map(id => mapped.find((t: any) => t && t.id === id)).filter(Boolean);
     } catch (error) {
+      if (isNotFound(error)) return [];
       logger.error('❌ JioSaavn getTracks failed:', error);
       throw new SaavnUpstreamError('JioSaavn is currently unavailable.', error);
     }
@@ -518,14 +520,8 @@ export class SaavnService {
    * processMusicMetadata job) where a few hours of staleness is fine —
    * unlike getTrack/getTracks, which stay live-only for user-facing reads.
    *
-   * Batches cache misses through getTracks (one upstream call, missing ids
-   * just omitted from its result) rather than one getTrack call per id —
-   * deliberately not built on withCache per-id like getTrendingTracks does,
-   * because getTrack (unlike getTracks) can't distinguish "no such track"
-   * from a real upstream failure for a single id, so N parallel per-id
-   * calls means one bad id in a batch throws and (via Promise.all) fails
-   * every other track in it too. Missing ids here are simply left out of
-   * the result, matching getTracks' own behavior.
+   * Batches cache misses through getTracks: one upstream call rather than
+   * one per id. Missing ids are simply left out, as in getTracks.
    */
   public async getTracksCached(ids: string[], ttlSeconds = 21600): Promise<any[]> {
     if (ids.length === 0) return [];
@@ -578,6 +574,8 @@ export class SaavnService {
         return songs && songs.length > 0 ? this.mapTrack(songs[0]) : null;
       });
     } catch (error) {
+      // Not inside withCache, which would keep the song "missing" for 6 h.
+      if (isNotFound(error)) return null;
       logger.error(`❌ JioSaavn getTrackForStream failed for ID ${id}:`, error);
       throw new SaavnUpstreamError(`JioSaavn streaming is currently unavailable (track ${id}).`, error);
     }
@@ -723,6 +721,7 @@ export class SaavnService {
       const songs = await resilientCall(SAAVN_BREAKER.TRACK, () => this.songService.getSongByLink(token));
       return this.mapTrack(songs?.[0]);
     } catch (error) {
+      if (isNotFound(error)) return null;
       logger.error(`❌ JioSaavn getSongByLink failed for ${token}:`, error);
       throw new SaavnUpstreamError('JioSaavn is currently unavailable.', error);
     }
