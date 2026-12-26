@@ -430,6 +430,54 @@ describe('getRecommendedAlbums', () => {
   });
 });
 
+describe('getRecommendedArtists', () => {
+  const singer = (id: string) => ({ id, name: id, image: `${id}.jpg` });
+  const song = (id: string, ...singers: string[]) =>
+    track({ id, title: id, genre: 'tamil', artists: [{ id: 'composer', name: 'composer' }], performers: singers.map(singer) });
+
+  beforeEach(() => {
+    mockCandidatePoolDeps();
+    prismaMock.userPreferences.findUnique.mockResolvedValue({ favouriteLanguages: ['tamil'] } as any);
+  });
+
+  it('names the singers on songs like theirs, most songs first, leaving out anyone they already hear', async () => {
+    prismaMock.listeningHistory.findMany.mockResolvedValue([{ trackId: 'played' } as any]);
+    prismaMock.artistAffinity.findMany.mockResolvedValue([{ userId: 'user-1', artistId: 'followed' } as any]);
+    prismaMock.likedTrack.findMany.mockResolvedValue([{ trackId: 'liked' } as any]);
+    saavnMock.getTracks.mockImplementation(async (ids: string[]) => ids.map((id) => song(id, id === 'liked' ? 'on-a-liked-song' : 'heard')));
+    saavnMock.getSongSuggestions.mockResolvedValue([
+      song('r1', 'once', 'heard', 'on-a-liked-song'),
+      song('r2', 'twice', 'followed'),
+      song('r3', 'twice'),
+    ]);
+
+    const result = await RecommendationService.getRecommendedArtists('user-1', 2);
+
+    expect(result).toEqual([singer('twice'), singer('once')]);
+    expect(saavnMock.getTrendingTracks).not.toHaveBeenCalled(); // the row was already full
+  });
+
+  it("skips singers without an id, and keeps a singer's photo when another song lacks it", async () => {
+    prismaMock.listeningHistory.findMany.mockResolvedValue([{ trackId: 'played' } as any]);
+    const withPhoto = song('r1', 'sid');
+    const noPhoto = { ...song('r2'), performers: [{ id: 'sid', name: 'sid' }, { id: '', name: 'Swarnalatha' }] };
+    saavnMock.getSongSuggestions.mockResolvedValue([withPhoto, noPhoto]);
+
+    expect(await RecommendationService.getRecommendedArtists('user-1')).toEqual([singer('sid')]);
+  });
+
+  it('tops up from the charts in their language when there is too little listening, without repeats', async () => {
+    prismaMock.listeningHistory.findMany.mockResolvedValue([{ trackId: 'played' } as any]);
+    saavnMock.getSongSuggestions.mockResolvedValue([song('r1', 'similar')]);
+    saavnMock.getTrendingTracks.mockResolvedValue([song('c1', 'similar'), song('c2', 'charting')]);
+
+    const result = await RecommendationService.getRecommendedArtists('user-1');
+
+    expect(result.map((a) => a.id)).toEqual(['similar', 'charting']);
+    expect(saavnMock.getTrendingTracks.mock.calls[0][0]).toEqual(['tamil']);
+  });
+});
+
 describe('getDiscoverWeekly', () => {
   it('excludes tracks already in the user\'s listening history', async () => {
     mockCandidatePoolDeps();

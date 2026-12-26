@@ -3,13 +3,21 @@ import { prisma } from '@config/database';
 import { ApiError } from '@utils/ApiError';
 import { ERROR_MESSAGES } from '@constants/messages';
 import { logger } from '@utils/logger';
+import { dedupeById } from '@utils/dedupe';
 import { MoodService } from './mood.service';
+import { diversifyByArtist } from './recommendation/diversify';
 import { MOOD_SEARCH_TERMS, type Mood } from '@constants/moods';
 
 // Autoplay refill size, and the point below which the seeds' suggestions get
 // topped up from the "Made For You" feed.
 const AUTOPLAY_BATCH = 15;
 const AUTOPLAY_MIN_BATCH = 5;
+
+// "More of what you like": how many of the user's songs seed each draw, and
+// how many picks it takes to fill the home screen's row of 12.
+const RADIO_SEEDS = 6;
+const RADIO_SIZE = 40;
+const RADIO_MIN = 12;
 
 export class MusicService {
   private static saavn = SaavnService.getInstance();
@@ -76,10 +84,10 @@ export class MusicService {
           orderBy: { score: 'desc' },
         });
         if (genreRows.length > 0) {
-          const genreTracks = await this.saavn.getRecommendationsByGenres(
-            genreRows.map((g: any) => g.genre),
-            24
-          );
+          const genres = genreRows.slice(0, 3).map((g: any) => g.genre);
+          // Listening teaches a language ("tamil"), which has charts; a picked genre ("rock") has none and is searched.
+          const chartTracks = await this.saavn.getTrendingTracks(genres);
+          const genreTracks = chartTracks.length > 0 ? chartTracks : await this.saavn.getRecommendationsByGenres(genres, 24);
           if (genreTracks.length > 0) {
             return this.populateLikes(genreTracks, userId);
           }
@@ -106,6 +114,40 @@ export class MusicService {
   }
 
   /**
+   * Song radio around what the user has been playing and liking. Different
+   * songs of theirs are drawn as seeds on every call, so each visit explores
+   * another corner of their taste. Leaves out what they skipped or disliked,
+   * and what they just played or liked: those have their own rows.
+   */
+  public static async getPersonalRadio(userId: string, languages: string[]): Promise<any[]> {
+    try {
+      const [history, likes, skipped, disliked] = await Promise.all([
+        prisma.listeningHistory.findMany({ where: { userId }, orderBy: { timestamp: 'desc' }, take: 200, select: { trackId: true } }),
+        prisma.likedTrack.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 50, select: { trackId: true } }),
+        prisma.skippedSongs.findMany({ where: { userId }, select: { trackId: true } }),
+        prisma.dislikedSong.findMany({ where: { userId }, select: { trackId: true } }),
+      ]);
+      const rejected = new Set([...skipped, ...disliked].map((r) => r.trackId));
+      const played = history.map((h) => h.trackId);
+      const liked = likes.map((l) => l.trackId);
+      const seeds = [...new Set([...played.filter((id) => !rejected.has(id)), ...liked])]
+        .sort(() => Math.random() - 0.5)
+        .slice(0, RADIO_SEEDS);
+
+      const lists = await Promise.all(seeds.map((id) => this.saavn.getSongSuggestions(id).catch(() => [])));
+      const known = new Set([...played, ...liked, ...rejected]);
+      const wanted = new Set(languages.map((l) => l.toLowerCase()));
+      const picks = dedupeById(lists.flat()).filter(
+        (t: any) => !known.has(t.id) && (wanted.size === 0 || wanted.has((t.genre || '').toLowerCase()))
+      );
+      return diversifyByArtist(picks, (t: any) => t.artists?.[0]?.id).slice(0, RADIO_SIZE);
+    } catch (error) {
+      logger.error('Failed to build the personal radio — falling back to the other signals:', error);
+      return [];
+    }
+  }
+
+  /**
    * `personalized: false` means the tracks are the same generic trending
    * fallback a logged-out visitor would see — no genre preference, likes,
    * history, or followed artists were found to base anything on. The
@@ -124,10 +166,16 @@ export class MusicService {
     if (mood) {
       const term = MOOD_SEARCH_TERMS[mood];
       const queries = preferredLanguages.length > 0 ? preferredLanguages.map((l) => `${l.toLowerCase()} ${term}`) : [term];
-      const moodTracks = await this.saavn.getRecommendationsByGenres(queries, 20);
+      const moodTracks = await this.saavn.getRecommendationsByGenres(queries, 40);
       if (moodTracks.length > 0) {
         return { tracks: await this.populateLikes(moodTracks, userId), personalized: true, basis: 'mood', mood };
       }
+    }
+
+    // What they actually play and like, once there's enough of it to fill the row.
+    const radio = userId ? await this.getPersonalRadio(userId, preferredLanguages) : [];
+    if (radio.length >= RADIO_MIN) {
+      return { tracks: await this.populateLikes(radio, userId), personalized: true, basis: 'history' };
     }
 
     // A saved language preference is authoritative for "Made For You" too —

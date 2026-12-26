@@ -7,7 +7,7 @@ import { ChevronRight } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTrending, useNewReleases, useRecommended, useCategories, useLikedSongs, useRecentlyPlayed, useTopHits } from '@/hooks/use-music';
 import { usePlaylists } from '@/hooks/use-playlists';
-import { useDiscoverWeekly, useRecommendedArtists } from '@/hooks/use-recommendations';
+import { useDiscoverWeekly } from '@/hooks/use-recommendations';
 import { useAuthStore } from '@/stores/auth-store';
 import { HomeHeader } from '@/components/home/home-header';
 import { ShortcutGrid } from '@/components/home/shortcut-grid';
@@ -28,30 +28,40 @@ import { Track } from '@/types/track';
 import { Album } from '@/types/album';
 import { Playlist } from '@/types/playlist';
 import { usePlayerStore } from '@/stores/player-store';
-import { sessionShuffle } from '@/lib/utils/session-shuffle';
+import { sessionShuffle, useAppOpens } from '@/lib/utils/session-shuffle';
 
 // Editorial playlist rows. Each is a JioSaavn playlist search biased toward
 // the user's language/genre on the backend; every app open shows a
-// different MOOD_ROWS_SHOWN of them, in a different order.
+// different MOOD_ROWS_SHOWN of them, in a different order. `at` is the part of
+// the day a row suits best.
 const MOOD_ROWS = [
-  { title: 'Party', query: 'party' },
-  { title: 'Chill', query: 'chill' },
-  { title: 'Romance', query: 'romance' },
-  { title: 'Sad songs', query: 'sad' },
-  { title: 'Happy', query: 'happy' },
-  { title: 'Dance', query: 'dance' },
-  { title: 'Throwback', query: '90s' },
-  { title: 'Rain & Chill', query: 'rain' },
-  { title: 'Workout', query: 'workout' },
-  { title: 'Retro', query: 'retro' },
-  { title: 'Road trip', query: 'road trip' },
-  { title: 'Devotional', query: 'devotional' },
-  { title: 'Unplugged', query: 'unplugged' },
-  { title: 'Indie', query: 'indie' },
-  { title: 'Feel good', query: 'feel good' },
-  { title: 'Lo-fi', query: 'lofi' },
+  { title: 'Devotional', query: 'devotional', at: 'morning' },
+  { title: 'Feel good', query: 'feel good', at: 'morning' },
+  { title: 'Happy', query: 'happy', at: 'morning' },
+  { title: 'Workout', query: 'workout', at: 'morning' },
+  { title: 'Indie', query: 'indie', at: 'afternoon' },
+  { title: 'Retro', query: 'retro', at: 'afternoon' },
+  { title: 'Road trip', query: 'road trip', at: 'afternoon' },
+  { title: 'Throwback', query: '90s', at: 'afternoon' },
+  { title: 'Dance', query: 'dance', at: 'evening' },
+  { title: 'Party', query: 'party', at: 'evening' },
+  { title: 'Romance', query: 'romance', at: 'evening' },
+  { title: 'Unplugged', query: 'unplugged', at: 'evening' },
+  { title: 'Chill', query: 'chill', at: 'night' },
+  { title: 'Lo-fi', query: 'lofi', at: 'night' },
+  { title: 'Rain & Chill', query: 'rain', at: 'night' },
+  { title: 'Sad songs', query: 'sad', at: 'night' },
 ];
 const MOOD_ROWS_SHOWN = 8;
+
+/** This open's playlist rows: two that suit the time of day, then any others. */
+function drawMoodRows() {
+  const hour = new Date().getHours();
+  const now = hour < 5 || hour >= 21 ? 'night' : hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
+  const rows = sessionShuffle(MOOD_ROWS, (row) => row.query);
+  const fitting = rows.filter((row) => row.at === now).slice(0, 2);
+  return [...new Set([...fitting, ...rows])].slice(0, MOOD_ROWS_SHOWN);
+}
 
 /** Unique albums in the order their tracks appear. */
 function albumsFromTracks(tracks: Track[]): Album[] {
@@ -82,7 +92,14 @@ function topArtists(tracks: Track[]): { id: string; name: string; cover?: string
   return [...counts.values()].sort((a, b) => b.n - a.n).map((a) => ({ ...a, with: [...a.with].slice(0, 3) }));
 }
 
+/** Each app open gets a newly dealt feed: remounting redraws every row and refetches what has gone stale. */
 export default function HomePage() {
+  const opens = useAppOpens();
+  return <HomeFeed key={opens} dealt={opens > 0} />;
+}
+
+/** `dealt` is false only in the server render and its hydration, which can't know this open's draw. */
+function HomeFeed({ dealt }: { dealt: boolean }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const playFrom = usePlayerStore((s) => s.playFrom);
@@ -97,23 +114,31 @@ export default function HomePage() {
   const playlists = usePlaylists();
   const { data: likedTracks } = useLikedSongs();
   const { data: recentTracks } = useRecentlyPlayed();
-  const { data: stationArtists } = useRecommendedArtists();
 
-  // Picked after mount: the server render can't know this session's pick.
-  const [moodRows, setMoodRows] = React.useState<typeof MOOD_ROWS>([]);
-  React.useEffect(() => setMoodRows(sessionShuffle(MOOD_ROWS).slice(0, MOOD_ROWS_SHOWN)), []);
+  const [moodRows] = React.useState(() => (dealt ? drawMoodRows() : []));
 
   // A different slice of each pool every app open. Cards play the shuffled
   // list, so what comes next is what's shown next.
   const trendingTracks = React.useMemo(() => sessionShuffle(trending.data || []), [trending.data]);
   const recommendedTracks = React.useMemo(() => sessionShuffle(recommended.data || []), [recommended.data]);
-  const newReleaseAlbums = React.useMemo(() => sessionShuffle(newReleases.data || []), [newReleases.data]);
-  const stations = React.useMemo(() => sessionShuffle(stationArtists || []), [stationArtists]);
 
   const recent = React.useMemo(() => recentTracks || [], [recentTracks]);
   const recentAlbums = React.useMemo(() => albumsFromTracks(recent), [recent]);
-  const likedAlbums = React.useMemo(() => albumsFromTracks(likedTracks || []), [likedTracks]);
-  const mixArtists = React.useMemo(() => topArtists([...recent, ...(likedTracks || [])]).slice(0, 6), [recent, likedTracks]);
+  const likedAlbums = React.useMemo(() => sessionShuffle(albumsFromTracks(likedTracks || [])), [likedTracks]);
+  const ownArtists = React.useMemo(() => topArtists([...recent, ...(likedTracks || [])]), [recent, likedTracks]);
+  // 6 of their 12 most played, so the same faces aren't there every time.
+  const mixArtists = React.useMemo(() => sessionShuffle(ownArtists.slice(0, 12)).slice(0, 6), [ownArtists]);
+  // Artists behind the songs picked for this user, minus the ones "Your top mixes" draws from.
+  const stations = React.useMemo(() => {
+    const inMixes = new Set(ownArtists.slice(0, 12).map((a) => a.id));
+    return sessionShuffle(topArtists(recommended.data || []).filter((a) => !inMixes.has(a.id))).slice(0, 10);
+  }, [recommended.data, ownArtists]);
+  // New music from artists they play comes first.
+  const newReleaseAlbums = React.useMemo(() => {
+    const own = new Set(ownArtists.map((a) => a.id));
+    const isOwn = (album: Album) => Number(own.has(album.artist?.id ?? ''));
+    return sessionShuffle(newReleases.data || []).sort((a, b) => isOwn(b) - isOwn(a));
+  }, [newReleases.data, ownArtists]);
   const userPlaylists = React.useMemo(
     () => (playlists.data || []).filter((p) => !p.id.startsWith('movie-') && p.owner !== 'Movie Soundtrack'),
     [playlists.data]
@@ -130,16 +155,18 @@ export default function HomePage() {
     return recommendedTracks.filter((t) => !shown.has(t.id)).slice(0, 12);
   }, [recommendedTracks, trendingTracks]);
 
-  // Stations and mixes play the artist's top songs straight away.
+  // Stations and mixes play the artist's top songs straight away, from a
+  // different one each app open.
   // ponytail: an artist's top tracks stand in for a real radio (similar
   // artists mixed in); blend in /artists/:id/related if that feels too narrow.
   const playArtist = React.useCallback(
     async (artistId: string, source: string) => {
-      const tracks = await queryClient.fetchQuery({
+      const topTracks = await queryClient.fetchQuery({
         queryKey: ['artists', artistId, 'top-tracks', isAuthenticated],
         queryFn: async () => (await artistsApi.getTopTracks(artistId)).data || [],
         staleTime: 1000 * 60 * 5,
       });
+      const tracks = sessionShuffle(topTracks);
       if (tracks.length > 0) playFrom(source, tracks[0], tracks);
     },
     [queryClient, isAuthenticated, playFrom]
@@ -170,7 +197,102 @@ export default function HomePage() {
 
   const hasLibrary = isAuthenticated && !isInitializing;
   const activeMood = recommended.personalizedBasis === 'mood' ? MOODS.find((m) => m.id === recommended.mood) : undefined;
-  const topArtist = mixArtists[0];
+  // One of their top 3: lesser-known artists have no playlists of their own to search for.
+  const topArtist = sessionShuffle(ownArtists.slice(0, 3))[0];
+
+  // These change places every app open, each followed by a playlist row.
+  const shelves: { id: string; shelf: React.ReactNode }[] = [
+    { id: 'hits', shelf: <PlaylistShelf title="Today's biggest hits" result={topHits} onPlay={playPlaylist} /> },
+    {
+      id: 'stations',
+      shelf: stations.length > 0 && (
+        <MusicSection title="Recommended Stations">
+          <ShelfRow>
+            {stations.map((artist) => (
+              <ShelfItem key={`station-${artist.id}`}>
+                <MixCard
+                  badge="RADIO"
+                  title={`${artist.name} Radio`}
+                  subtitle={`Songs by ${artist.name}`}
+                  cover={artist.cover}
+                  onPlay={() => playArtist(artist.id, `${artist.name} Radio`)}
+                />
+              </ShelfItem>
+            ))}
+          </ShelfRow>
+        </MusicSection>
+      ),
+    },
+    {
+      id: 'mixes',
+      shelf: mixArtists.length > 0 && (
+        <MusicSection title="Your top mixes">
+          <ShelfRow>
+            {mixArtists.map((artist) => (
+              <ShelfItem key={`mix-${artist.id}`}>
+                <MixCard
+                  badge="MIX"
+                  title={`${artist.name} Mix`}
+                  subtitle={artist.with.length > 0 ? `${artist.with.join(', ')} and more` : `The best of ${artist.name}`}
+                  cover={artist.cover}
+                  onPlay={() => playArtist(artist.id, `${artist.name} Mix`)}
+                />
+              </ShelfItem>
+            ))}
+          </ShelfRow>
+        </MusicSection>
+      ),
+    },
+    {
+      id: 'trending',
+      shelf: (
+        <MusicSection
+          title="Trending Now"
+          subtitle="The most played and viral tracks this week"
+          isLoading={trending.isLoading}
+          isError={trending.isError}
+          error={trending.error}
+          onRetry={trending.refetch}
+          isEmpty={trendingTracks.length === 0}
+          skeletonType="card"
+          skeletonCount={6}
+        >
+          <ShelfRow>
+            {trendingTracks.slice(0, 12).map((track) => (
+              <ShelfItem key={track.id}>
+                <TrackCard track={track} onPlay={(t) => playFrom('Trending Now', t, trendingTracks)} />
+              </ShelfItem>
+            ))}
+          </ShelfRow>
+        </MusicSection>
+      ),
+    },
+    {
+      id: 'releases',
+      shelf: (
+        <MusicSection
+          title="New Releases"
+          subtitle="Fresh albums and singles just dropped"
+          isLoading={newReleases.isLoading}
+          isError={newReleases.isError}
+          error={newReleases.error}
+          onRetry={newReleases.refetch}
+          isEmpty={newReleaseAlbums.length === 0}
+          skeletonType="album"
+          skeletonCount={6}
+        >
+          <ShelfRow>
+            {newReleaseAlbums.slice(0, 12).map((album) => (
+              <ShelfItem key={album.id}>
+                <AlbumCard album={album} onPlay={playAlbum} />
+              </ShelfItem>
+            ))}
+          </ShelfRow>
+        </MusicSection>
+      ),
+    },
+  ];
+  const dealtShelves = dealt ? sessionShuffle(shelves) : shelves;
 
   return (
     <div className="space-y-10 pb-12">
@@ -184,38 +306,6 @@ export default function HomePage() {
         fallbackTracks={trendingTracks}
         onPlayTrack={(t, q) => playFrom(hasLibrary && recent.length > 0 ? 'Recently Played' : 'Trending Now', t, q)}
       />
-
-      <PlaylistShelf title="Today's biggest hits" result={topHits} onPlay={playPlaylist} />
-
-      {stations.length > 0 && (
-        <MusicSection title="Recommended Stations">
-          <ShelfRow>
-            {stations.slice(0, 10).map((artist) => (
-              <ShelfItem key={`station-${artist.id}`}>
-                <MixCard
-                  badge="RADIO"
-                  title={`${artist.name} Radio`}
-                  subtitle={`Songs by ${artist.name}`}
-                  cover={artist.image}
-                  onPlay={() => playArtist(artist.id, `${artist.name} Radio`)}
-                />
-              </ShelfItem>
-            ))}
-          </ShelfRow>
-        </MusicSection>
-      )}
-
-      {recent.length > 0 && (
-        <MusicSection title="Recents" seeAllHref="/library/recently-played">
-          <ShelfRow>
-            {recent.slice(0, 12).map((track, i) => (
-              <ShelfItem key={`recent-${track.id}-${i}`}>
-                <TrackCard track={track} onPlay={(t) => playFrom('Recently Played', t, recent)} />
-              </ShelfItem>
-            ))}
-          </ShelfRow>
-        </MusicSection>
-      )}
 
       <div className="space-y-4">
         <MoodCheckIn />
@@ -255,65 +345,26 @@ export default function HomePage() {
         </MusicSection>
       </div>
 
-      {mixArtists.length > 0 && (
-        <MusicSection title="Your top mixes">
+      {recent.length > 0 && (
+        <MusicSection title="Recents" seeAllHref="/library/recently-played">
           <ShelfRow>
-            {mixArtists.map((artist) => (
-              <ShelfItem key={`mix-${artist.id}`}>
-                <MixCard
-                  badge="MIX"
-                  title={`${artist.name} Mix`}
-                  subtitle={artist.with.length > 0 ? `${artist.with.join(', ')} and more` : `The best of ${artist.name}`}
-                  cover={artist.cover}
-                  onPlay={() => playArtist(artist.id, `${artist.name} Mix`)}
-                />
+            {recent.slice(0, 12).map((track, i) => (
+              <ShelfItem key={`recent-${track.id}-${i}`}>
+                <TrackCard track={track} onPlay={(t) => playFrom('Recently Played', t, recent)} />
               </ShelfItem>
             ))}
           </ShelfRow>
         </MusicSection>
       )}
 
-      <MusicSection
-        title="Trending Now"
-        subtitle="The most played and viral tracks this week"
-        isLoading={trending.isLoading}
-        isError={trending.isError}
-        error={trending.error}
-        onRetry={trending.refetch}
-        isEmpty={trendingTracks.length === 0}
-        skeletonType="card"
-        skeletonCount={6}
-      >
-        <ShelfRow>
-          {trendingTracks.slice(0, 12).map((track) => (
-            <ShelfItem key={track.id}>
-              <TrackCard track={track} onPlay={(t) => playFrom('Trending Now', t, trendingTracks)} />
-            </ShelfItem>
-          ))}
-        </ShelfRow>
-      </MusicSection>
+      {dealtShelves.map(({ id, shelf }, i) => (
+        <React.Fragment key={id}>
+          {shelf}
+          {moodRows[i] && <PlaylistRow title={moodRows[i].title} query={moodRows[i].query} onPlay={playPlaylist} />}
+        </React.Fragment>
+      ))}
 
-      <MusicSection
-        title="New Releases"
-        subtitle="Fresh albums and singles just dropped"
-        isLoading={newReleases.isLoading}
-        isError={newReleases.isError}
-        error={newReleases.error}
-        onRetry={newReleases.refetch}
-        isEmpty={newReleaseAlbums.length === 0}
-        skeletonType="album"
-        skeletonCount={6}
-      >
-        <ShelfRow>
-          {newReleaseAlbums.slice(0, 12).map((album) => (
-            <ShelfItem key={album.id}>
-              <AlbumCard album={album} onPlay={playAlbum} />
-            </ShelfItem>
-          ))}
-        </ShelfRow>
-      </MusicSection>
-
-      {moodRows.map((row) => (
+      {moodRows.slice(shelves.length).map((row) => (
         <PlaylistRow key={row.query} title={row.title} query={row.query} onPlay={playPlaylist} />
       ))}
 

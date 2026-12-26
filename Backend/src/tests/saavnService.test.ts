@@ -305,6 +305,35 @@ describe('SaavnService', () => {
       expect(result.map((t: any) => t.id)).toEqual(['match']);
     });
 
+    it("with only languages: takes the songs on each language's chart playlists, in that language, and skips short playlists", async () => {
+      mockSearchPlaylists.mockImplementation(async ({ query }: { query: string }) => ({
+        results: [{ id: 'stub', songCount: 5 }, { id: `chart:${query}`, songCount: 50 }],
+      }));
+      mockGetPlaylistById.mockImplementation(async ({ id }: { id: string }) => ({
+        id,
+        songs: [
+          rawSong({ id: `${id}:ta`, name: `${id} ta`, language: 'tamil' }),
+          rawSong({ id: `${id}:hi`, name: `${id} hi`, language: 'hindi' }),
+        ],
+      }));
+
+      const result = await saavn.getTrendingTracks(['Tamil']);
+
+      expect(result.map((t: any) => t.id).sort()).toEqual([
+        'chart:Tamil top 50:ta',
+        'chart:latest Tamil:ta',
+        'chart:trending Tamil:ta',
+      ]);
+      expect(mockSearchSongs).not.toHaveBeenCalled();
+    });
+
+    it('with only languages: falls back to a song search when the charts are down', async () => {
+      mockSearchPlaylists.mockRejectedValue(new Error('down'));
+      mockSearchSongs.mockResolvedValue({ results: [rawSong({ id: 'searched' })] });
+      const result = await saavn.getTrendingTracks(['hindi']);
+      expect(result.map((t: any) => t.id)).toEqual(['searched']);
+    });
+
     it('the exact load-test failure — an HTML response instead of JSON on the charts path — classifies as SaavnUpstreamError', async () => {
       mockGetCharts.mockRejectedValue(new SyntaxError('Unexpected token \'<\'... is not valid JSON'));
       await expect(saavn.getTrendingTracks()).rejects.toBeInstanceOf(SaavnUpstreamError);
@@ -382,7 +411,7 @@ describe('SaavnService', () => {
             primary: [{ id: 'mithoon', name: 'Mithoon' }, { id: 'arijit', name: 'Arijit Singh' }],
             all: [
               { id: 'mithoon', name: 'Mithoon', role: 'music' },
-              { id: 'arijit', name: 'Arijit Singh', role: 'singer' },
+              { id: 'arijit', name: 'Arijit Singh', role: 'singer', image: [{ url: '50.jpg' }, { url: '500.jpg' }] },
               { id: 'mithoon', name: 'Mithoon', role: 'lyricist' },
               { id: 'aditya', name: 'Aditya Roy Kapur', role: 'starring' },
             ],
@@ -391,7 +420,7 @@ describe('SaavnService', () => {
       ]);
       const track = await saavn.getTrack('s1');
       expect(track.artists.map((a: any) => a.name)).toEqual(['Mithoon', 'Arijit Singh']); // display unchanged
-      expect(track.performers).toEqual([{ id: 'arijit', name: 'Arijit Singh' }]);
+      expect(track.performers).toEqual([{ id: 'arijit', name: 'Arijit Singh', image: '500.jpg' }]);
     });
 
     it('with no singers listed, credits the primary artists minus lyric-only credits', async () => {
