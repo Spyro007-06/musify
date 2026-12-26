@@ -58,6 +58,9 @@ class FakeBackend {
   /// What logs you in now, after a reset.
   String _password = password;
 
+  /// What the right code gave. It works once.
+  String? _resetToken;
+
   /// Seconds a login lasts.
   int lasts = 3600;
 
@@ -185,10 +188,16 @@ class FakeBackend {
         return ok(session());
       case 'POST /auth/forgot-password':
         return ok(null);
-      case 'POST /auth/reset-password':
+      case 'POST /auth/verify-reset-code':
         if (json['email'] != user['email'] || json['code'] != code) {
           return no(400, 'That code is wrong or has expired.');
         }
+        return ok({'resetToken': _resetToken = 'reset-${++_made}'});
+      case 'POST /auth/new-password':
+        if (_resetToken == null || json['resetToken'] != _resetToken) {
+          return no(400, 'That took too long. Please ask for a new code.');
+        }
+        _resetToken = null;
         _password = json['password'] as String;
         return ok(session());
       case 'POST /auth/refresh':

@@ -57,7 +57,12 @@ GoRouter makeRouter({String? start}) => GoRouter(
     GoRoute(
       path: '/reset-password',
       builder: (_, state) =>
-          ResetPasswordScreen(next: state.uri.queryParameters['redirect'], email: state.extra as String?),
+          ResetPasswordScreen(next: state.uri.queryParameters['redirect'], email: state.extra! as String),
+    ),
+    GoRoute(
+      path: '/new-password',
+      builder: (_, state) =>
+          NewPasswordScreen(next: state.uri.queryParameters['redirect'], email: state.extra! as String),
     ),
     GoRoute(path: '/player', pageBuilder: (_, state) => _fromBelow(state, const PlayerScreen())),
     GoRoute(path: '/queue', pageBuilder: (_, state) => _fromBelow(state, const QueueScreen())),

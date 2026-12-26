@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Brand } from '@/components/layout/brand';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -8,8 +8,10 @@ import { useAuth } from '@/hooks/use-auth';
 import { toast } from '@/stores/toast-store';
 import { ApiError } from '@/types/api';
 import { Alert } from '@/components/ui/alert';
+import { CODE_LENGTH, CodeInput } from '@/components/ui/code-input';
 import { authApi } from '@/lib/api/auth';
 import { passwordNeeds } from '@/lib/auth/password-needs';
+import { savedResetEmail, saveResetEmail } from '@/lib/auth/reset-email';
 import { safeRedirect } from '@/lib/auth/safe-redirect';
 
 const LABEL = 'block text-sm font-medium text-neutral-400 mb-1';
@@ -24,17 +26,28 @@ function ForgotPasswordForm() {
 
   const redirectUrl = safeRedirect(searchParams.get('redirect'));
   const query = `redirect=${encodeURIComponent(redirectUrl)}`;
-  // In the address, because a phone may reload the page while you look up the code in your mail app.
-  const hasCode = searchParams.get('step') === 'code';
-  // Not through the router: it waits for the server, and meanwhile "Send Code" could be tapped again.
-  const showStep = (step: 'email' | 'code') =>
-    window.history.pushState(null, '', `/forgot-password?${query}&step=${step}`);
 
-  const [email, setEmail] = useState('');
+  const emailField = useRef<HTMLInputElement>(null);
+  const [email, setEmail] = useState(savedResetEmail);
+  // Not `email` itself, or its first letter could already open the next step.
+  const [sentTo, setSentTo] = useState(email);
   const [code, setCode] = useState('');
+  const [resetToken, setResetToken] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // In the address, because a phone may reload the page while you look up the code in your mail app.
+  const asked = searchParams.get('step');
+  const step = asked === 'password' && resetToken ? 'password' : asked === 'code' && sentTo ? 'code' : 'email';
+  // Not through the router: it waits for the server, and meanwhile the button could be tapped again.
+  const showStep = (next: typeof step, change: 'pushState' | 'replaceState' = 'pushState') =>
+    window.history[change](null, '', `/forgot-password?${query}&step=${next}`);
+  const enterCode = () => {
+    saveResetEmail(email);
+    setSentTo(email);
+    showStep('code');
+  };
 
   const missing = passwordNeeds(password);
 
@@ -44,7 +57,12 @@ function ForgotPasswordForm() {
     }
   }, [isAuthenticated, isInitializing, router, redirectUrl]);
 
-  useEffect(() => setError(null), [hasCode]);
+  // Loading ends here and not when the server answers, or the old button could be tapped again.
+  useEffect(() => {
+    setError(null);
+    setCode('');
+    setIsLoading(false);
+  }, [step]);
 
   if (isAuthenticated) {
     return null;
@@ -52,7 +70,7 @@ function ForgotPasswordForm() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (hasCode && missing.length > 0) {
+    if (step === 'password' && missing.length > 0) {
       setError(`Password needs ${missing.join(', ')}`);
       return;
     }
@@ -61,12 +79,18 @@ function ForgotPasswordForm() {
     setError(null);
 
     try {
-      if (hasCode) {
-        await resetPassword({ email, code: code.replace(/\s/g, ''), password }, redirectUrl);
-        toast.success('Your new password is set.');
-      } else {
+      if (step === 'email') {
         await authApi.forgotPassword(email);
-        showStep('code');
+        enterCode();
+      } else if (step === 'code') {
+        const res = await authApi.verifyResetCode(sentTo, code);
+        setResetToken(res.data?.resetToken ?? '');
+        // Replaces the code's step: its code is used up, so there is no going back to it.
+        showStep('password', 'replaceState');
+      } else {
+        await resetPassword({ resetToken, password }, redirectUrl);
+        saveResetEmail('');
+        toast.success('Your new password is set.');
       }
     } catch (err) {
       setError(
@@ -74,29 +98,39 @@ function ForgotPasswordForm() {
           ? err.errors?.[0]?.message || err.message
           : "That didn't work. Please try again."
       );
-    } finally {
+      // Only a refused code is useless. Without a connection, it may still be right.
+      if (err instanceof ApiError && err.status === 400) setCode('');
       setIsLoading(false);
     }
   };
 
-  const text = hasCode
-    ? {
-        title: 'Check your email.',
-        // Musify doesn't say whether an address has an account.
-        subtitle: 'If you have an account, a code is on its way. Look in your spam folder too.',
-        action: isLoading ? 'Saving...' : 'Set New Password',
-      }
-    : {
-        title: 'Forgot your password?',
-        subtitle: "We'll email you a code for a new one.",
-        action: isLoading ? 'Sending...' : 'Send Code',
-      };
+  const page = {
+    email: {
+      title: 'Forgot your password?',
+      subtitle: "We'll email you a code for a new one.",
+      action: isLoading ? 'Sending...' : 'Send Code',
+      isFilled: email !== '',
+    },
+    code: {
+      title: 'Check your email.',
+      // Musify doesn't say whether an address has an account.
+      subtitle: `If ${sentTo} has an account, a code is on its way. Look in your spam folder too.`,
+      action: isLoading ? 'Checking...' : 'Verify Code',
+      isFilled: code.length === CODE_LENGTH,
+    },
+    password: {
+      title: 'Choose a new password.',
+      subtitle: 'Your code was right. One last step.',
+      action: isLoading ? 'Saving...' : 'Set New Password',
+      isFilled: password !== '',
+    },
+  }[step];
 
   return (
     <div className="w-full max-w-sm rounded-2xl border border-neutral-800 bg-surface p-6 sm:p-8 shadow-2xl">
       <Link href="/" aria-label="Musify home" className="mb-8 flex justify-center"><Brand /></Link>
-      <h1 className="mb-2 text-center text-3xl font-bold text-neutral-50">{text.title}</h1>
-      <p aria-live="polite" className="mb-7 text-center text-sm text-neutral-400">{text.subtitle}</p>
+      <h1 className="mb-2 text-center text-3xl font-bold text-neutral-50">{page.title}</h1>
+      <p aria-live="polite" className="mb-7 break-words text-center text-sm text-neutral-400">{page.subtitle}</p>
 
       {error && (
         <div className="mb-4">
@@ -105,43 +139,39 @@ function ForgotPasswordForm() {
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div>
-          <label htmlFor="reset-email" className={LABEL}>
-            Email
-          </label>
-          <input
-            id="reset-email"
-            type="email"
-            // Tells the browser which login the new password belongs to.
-            autoComplete={hasCode ? 'username' : 'email'}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            disabled={isLoading}
-            className={INPUT}
-          />
-        </div>
+        {step === 'email' && (
+          <div>
+            <label htmlFor="reset-email" className={LABEL}>
+              Email
+            </label>
+            <input
+              ref={emailField}
+              id="reset-email"
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              disabled={isLoading}
+              className={INPUT}
+            />
+          </div>
+        )}
 
-        {hasCode && (
+        {step === 'code' && (
+          <div>
+            <label htmlFor="reset-code" className={LABEL}>
+              6-digit code
+            </label>
+            <CodeInput id="reset-code" value={code} onChange={setCode} />
+          </div>
+        )}
+
+        {step === 'password' && (
           <>
-            <div>
-              <label htmlFor="reset-code" className={LABEL}>
-                Code
-              </label>
-              <input
-                id="reset-code"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoFocus={email !== ''}
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="The number from the email"
-                disabled={isLoading}
-                className={INPUT}
-              />
-            </div>
-
+            {/* Tells the browser which login the new password belongs to. */}
+            <input type="email" autoComplete="username" value={sentTo} readOnly hidden />
             <div>
               <label htmlFor="reset-password" className={LABEL}>
                 New Password
@@ -150,10 +180,11 @@ function ForgotPasswordForm() {
                 id="reset-password"
                 type="password"
                 autoComplete="new-password"
+                // Never disabled: it opens while the code's step is still loading, and would not get the cursor.
+                autoFocus
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="8+ chars, upper & lowercase, a number & symbol"
-                disabled={isLoading}
                 aria-describedby="reset-password-hint"
                 className={INPUT}
               />
@@ -171,21 +202,24 @@ function ForgotPasswordForm() {
 
         <button
           type="submit"
-          disabled={isLoading || !email || (hasCode && (!code.trim() || !password))}
+          disabled={isLoading || !page.isFilled}
           className="w-full rounded-full bg-brand-400 py-3 text-sm font-semibold text-black hover:bg-brand-300 transition-colors disabled:opacity-50 disabled:pointer-events-none"
         >
-          {text.action}
+          {page.action}
         </button>
       </form>
 
       <p className="mt-6 text-center text-xs">
         <button
           type="button"
-          onClick={() => showStep(hasCode ? 'email' : 'code')}
+          onClick={() => {
+            if (step !== 'email') showStep('email');
+            else if (emailField.current?.reportValidity()) enterCode();
+          }}
           disabled={isLoading}
           className={`${LINK} disabled:opacity-50`}
         >
-          {hasCode ? 'Send a new code' : 'I have a code'}
+          {step === 'email' ? 'I have a code' : 'Send a new code'}
         </button>
       </p>
       <p className="mt-3 text-center text-xs text-neutral-400">
