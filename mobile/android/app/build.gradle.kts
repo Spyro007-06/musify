@@ -1,8 +1,14 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// The current app's release key. It lives outside this public repo; see android/README.md.
+val signingFile = rootDir.resolve("../../../musify-android-signing/keystore.properties")
+val signing = Properties().apply { if (signingFile.exists()) signingFile.inputStream().use(::load) }
 
 android {
     namespace = "app.vercel.musify_adv"
@@ -27,10 +33,21 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (signingFile.exists()) {
+            create("release") {
+                storeFile = signingFile.resolveSibling("musify.jks")
+                storePassword = signing.getProperty("password")
+                keyAlias = "musify"
+                keyPassword = signing.getProperty("password")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // The beta is signed with this PC's debug key.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the key (in CI, on another computer) the APK is only for trying out: it can't update anyone's app.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

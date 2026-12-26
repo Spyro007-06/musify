@@ -172,6 +172,92 @@ describe('POST /api/auth/login', () => {
   });
 });
 
+describe('resetting a password with an emailed code', () => {
+  // Each test uses its own address: the limit counts per address.
+  const post = async (path: string, body: object, ip = '203.0.113.1') => {
+    const agent = request.agent(app);
+    const csrfToken = await getCsrfToken(agent);
+    return agent.post(`/api/auth/${path}`).set('x-csrf-token', csrfToken).set('x-forwarded-for', ip).send(body);
+  };
+  const wrongCode = { data: { user: null, session: null }, error: { code: 'otp_expired', status: 403 } };
+
+  it('answers the same whether or not the email has an account', async () => {
+    supabaseAuthMock.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
+
+    const res = await post('forgot-password', { email: 'maybe@example.com' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.message).toMatch(/^If this email has an account/);
+    expect(supabaseAuthMock.resetPasswordForEmail).toHaveBeenCalledWith('maybe@example.com');
+  });
+
+  it('says so when no email can be sent, without passing on what Supabase said', async () => {
+    supabaseAuthMock.resetPasswordForEmail.mockResolvedValue({
+      data: null,
+      error: { code: 'email_address_not_authorized', status: 400, message: 'Email address "x@example.com" ...' },
+    });
+    const res = await post('forgot-password', { email: 'x@example.com' });
+    expect(res.status).toBe(503);
+    expect(JSON.stringify(res.body)).not.toContain('x@example.com');
+
+    supabaseAuthMock.resetPasswordForEmail.mockResolvedValue({
+      data: null,
+      error: { code: 'over_email_send_rate_limit', status: 429 },
+    });
+    expect((await post('forgot-password', { email: 'x@example.com' })).status).toBe(429);
+  });
+
+  it('changes nothing for a wrong code', async () => {
+    supabaseAuthMock.verifyOtp.mockResolvedValue(wrongCode);
+
+    const res = await post('reset-password', { email: 'wrong@example.com', code: '000000', password: 'N3w-password' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('That code is wrong or has expired.');
+    expect(supabaseAdminAuthMock.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it('sets the password of the account the code belongs to, and logs in', async () => {
+    supabaseAuthMock.verifyOtp.mockResolvedValue({ data: { user: { id: 'supabase-uid-1' }, session: {} }, error: null });
+    supabaseAdminAuthMock.updateUserById.mockResolvedValue({ data: {}, error: null });
+    supabaseAuthMock.signInWithPassword.mockResolvedValue({
+      data: { user: { id: 'supabase-uid-1' }, session: { access_token: 'tok', refresh_token: 'fresh', expires_in: 3600 } },
+      error: null,
+    });
+    prismaMock.user.findUnique.mockResolvedValue(fakeDbUser as any);
+
+    const res = await post('reset-password', { email: 'jane@example.com', code: '123456', password: 'N3w-password' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data.accessToken).toBe('tok');
+    expect(String(res.headers['set-cookie'])).toContain('refreshToken=fresh');
+    expect(supabaseAuthMock.verifyOtp).toHaveBeenCalledWith({
+      email: 'jane@example.com',
+      token: '123456',
+      type: 'recovery',
+    });
+    expect(supabaseAdminAuthMock.updateUserById).toHaveBeenCalledWith('supabase-uid-1', { password: 'N3w-password' });
+  });
+
+  it('does not use up the code when the password or the code cannot be right', async () => {
+    const good = { email: 'early@example.com', code: '123456', password: 'N3w-password' };
+    expect((await post('reset-password', { ...good, password: 'short' })).status).toBe(422);
+    expect((await post('reset-password', { ...good, code: '12 34' })).status).toBe(422);
+    expect(supabaseAuthMock.verifyOtp).not.toHaveBeenCalled();
+  });
+
+  it('stops guessing at one address, however many IPs it comes from', async () => {
+    supabaseAuthMock.verifyOtp.mockResolvedValue(wrongCode);
+    const guess = (n: number, email: string) =>
+      post('reset-password', { email, code: String(100000 + n), password: 'N3w-password' }, `198.51.100.${n}`);
+
+    for (let n = 1; n <= 10; n++) expect((await guess(n, 'victim@example.com')).status).toBe(400);
+    expect((await guess(11, 'Victim@Example.com')).status).toBe(429);
+    expect(supabaseAuthMock.verifyOtp).toHaveBeenCalledTimes(10);
+    expect((await guess(12, 'someone-else@example.com')).status).toBe(400);
+  });
+});
+
 describe('GET /api/auth/me', () => {
   it('rejects a request with no Authorization header', async () => {
     const res = await request(app).get('/api/auth/me');

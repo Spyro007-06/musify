@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Brand } from '@/components/layout/brand';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
+import { useIsAndroid } from '@/hooks/use-is-android';
 import { useAuthStore } from '@/stores/auth-store';
 import { ApiError } from '@/types/api';
 import { Alert } from '@/components/ui/alert';
@@ -16,6 +17,7 @@ function LoginForm() {
   const { login, isAuthenticated, isInitializing } = useAuth();
   // No one can log in without a connection, but the app can play the saved songs.
   const isOffline = useAuthStore((s) => s.isOffline);
+  const isAndroid = useIsAndroid();
 
   const redirectUrl = safeRedirect(searchParams.get('redirect'));
 
@@ -128,12 +130,15 @@ function LoginForm() {
           Sign up
         </Link>
       </p>
-      <p className="mt-3 text-center text-xs text-neutral-400 [@media(display-mode:standalone)]:hidden">
-        On Android?{' '}
-        <a href="/musify.apk" download className="font-semibold text-white underline hover:text-neutral-200">
-          Get the app
-        </a>
-      </p>
+      {isAndroid && (
+        <p className="mt-3 text-center text-xs text-neutral-400 [@media(display-mode:standalone)]:hidden">
+          New:{' '}
+          <a href="/musify-beta.apk" className="font-semibold text-white underline hover:text-neutral-200">
+            Get the Android app
+          </a>{' '}
+          (beta)
+        </p>
+      )}
     </div>
   );
 }

@@ -41,6 +41,28 @@ not a code change. At minimum:
 - Never put secrets in a Dockerfile `ENV`/`ARG` — inject at container
   runtime (`docker run -e`, your orchestrator's secret mount, etc.).
 
+## Password reset emails
+
+`POST /api/auth/forgot-password` has Supabase Auth email the code. Out of the
+box Supabase only emails members of its own team, and only a link. Two settings
+in its dashboard change that. Until then the route answers 503 and logs
+`Password reset email not sent` with Supabase's reason
+(`email_address_not_authorized` means the first one is missing).
+
+1. [SMTP settings](https://supabase.com/dashboard/project/_/auth/smtp): turn on
+   custom SMTP with a mail account. For Gmail: host `smtp.gmail.com`, port
+   `465`, the Gmail address as sender and username, and an
+   [app password](https://myaccount.google.com/apppasswords) as password.
+   Everyone who resets a password sees that address.
+2. [Email templates](https://supabase.com/dashboard/project/_/auth/templates),
+   **Reset password**: subject `Your Musify code is {{ .Token }}`, and as body:
+
+   ```html
+   <p>Your code for a new Musify password:</p>
+   <p style="font-size:32px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
+   <p>It works once, for one hour. If you didn't ask for it, ignore this email: your password stays as it is.</p>
+   ```
+
 ## Deploying
 
 1. **Build the image**: `docker build -t musify-backend:<tag> .` (from

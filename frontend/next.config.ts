@@ -1,4 +1,5 @@
 import type { NextConfig } from 'next';
+import androidApp from './public/musify-beta.json';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
@@ -28,6 +29,18 @@ const nextConfig: NextConfig = {
           { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(), payment=(), usb=()' },
         ],
+      },
+    ];
+  },
+  // The Android app, for Android only. The file is on GitHub, because every version
+  // committed here would stay in the repository. How to publish one: mobile/README.md.
+  async redirects() {
+    return [
+      {
+        source: '/musify-beta.apk',
+        has: [{ type: 'header', key: 'user-agent', value: '.*Android.*' }],
+        destination: `https://github.com/Spyro007-06/musify/releases/download/app-${androidApp.version}/musify-beta.apk`,
+        permanent: false,
       },
     ];
   },

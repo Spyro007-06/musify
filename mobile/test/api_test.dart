@@ -48,6 +48,27 @@ void main() {
     expect(api.loggedIn, true);
   });
 
+  test('the emailed code sets a new password and logs in, a wrong one changes nothing', () async {
+    final api = open();
+    await api.sendCode('listener@example.com');
+    await expectLater(
+      api.resetPassword('listener@example.com', '000000', 'N3w-password'),
+      throwsA(isA<ApiError>().having((e) => e.message, 'message', 'That code is wrong or has expired.')),
+    );
+    expect((api.loggedIn, saved), (false, null));
+
+    await api.resetPassword('listener@example.com', FakeBackend.code, 'N3w-password');
+    expect((api.user?.username, saved != null), ('listener', true));
+    await expectLater(open().login('listener', FakeBackend.password), throwsA(isA<ApiError>()));
+    await open().login('listener', 'N3w-password');
+  });
+
+  test('knows its own version and asks the website for the newest', () async {
+    expect(File('pubspec.yaml').readAsStringSync(), contains('\nversion: $version+'));
+    backend.newest = '9.0.0';
+    expect(await open().newestVersion(), '9.0.0');
+  });
+
   test('ten requests with an expired login cause one renewal', () async {
     final api = await loggedIn();
     backend.access.clear();

@@ -9,6 +9,9 @@ import 'models.dart';
 /// The website's address in front of the backend. For tests: --dart-define=API=http://10.0.2.2:8787/api
 const apiAddress = String.fromEnvironment('API', defaultValue: 'https://musify-adv.vercel.app/api');
 
+/// This app's version, as in pubspec.yaml.
+const version = '0.2.0';
+
 class ApiError implements Exception {
   const ApiError(this.status, this.message);
 
@@ -101,6 +104,18 @@ class Api extends ChangeNotifier {
     if (data is! Json || data['accessToken'] == null) return false;
     await _open(data);
     return true;
+  }
+
+  /// Emails a code for a new password, if the address has an account.
+  Future<void> sendCode(String email) => post('/auth/forgot-password', {'email': email});
+
+  Future<void> resetPassword(String email, String code, String password) async =>
+      _open(await post('/auth/reset-password', {'email': email, 'code': code, 'password': password}));
+
+  /// The version that the website offers.
+  Future<String> newestVersion() async {
+    final request = await _http.getUrl(Uri.parse(address).resolve('/musify-beta.json'));
+    return (jsonDecode(await utf8.decodeStream(await request.close())) as Json)['version'] as String;
   }
 
   Future<void> logout() async {
