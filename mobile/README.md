@@ -66,6 +66,6 @@ If Gradle on Windows stops with "Unable to establish loopback connection", set
 | `lib/engine.dart` | The two players that take turns, and Android's sound |
 | `lib/downloads.dart` | Songs saved on the phone |
 | `lib/app.dart` | What all screens share: answers from the backend, likes, messages |
-| `lib/screens/login.dart` | Login, sign-up and the two pages of the password reset |
+| `lib/screens/login.dart` | Login, sign-up and the three pages of the password reset |
 | `lib/router.dart`, `lib/screens/` | The website's addresses, and a screen for each |
 | `android/…/HeadsetKeys.kt` | Fixes what audio_service makes of headset buttons |

@@ -10,7 +10,7 @@ import 'models.dart';
 const apiAddress = String.fromEnvironment('API', defaultValue: 'https://musify-adv.vercel.app/api');
 
 /// This app's version, as in pubspec.yaml.
-const version = '0.2.0';
+const version = '0.2.1';
 
 class ApiError implements Exception {
   const ApiError(this.status, this.message);
@@ -109,8 +109,14 @@ class Api extends ChangeNotifier {
   /// Emails a code for a new password, if the address has an account.
   Future<void> sendCode(String email) => post('/auth/forgot-password', {'email': email});
 
-  Future<void> resetPassword(String email, String code, String password) async =>
-      _open(await post('/auth/reset-password', {'email': email, 'code': code, 'password': password}));
+  /// The right code gives this. It lets you set a new password once, within ten minutes.
+  String? _resetToken;
+
+  Future<void> checkCode(String email, String code) async =>
+      _resetToken = (await post('/auth/verify-reset-code', {'email': email, 'code': code}))['resetToken'] as String;
+
+  Future<void> setPassword(String password) async =>
+      _open(await post('/auth/new-password', {'resetToken': _resetToken, 'password': password}));
 
   /// The version that the website offers.
   Future<String> newestVersion() async {

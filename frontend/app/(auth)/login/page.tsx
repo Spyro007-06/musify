@@ -9,6 +9,7 @@ import { useIsAndroid } from '@/hooks/use-is-android';
 import { useAuthStore } from '@/stores/auth-store';
 import { ApiError } from '@/types/api';
 import { Alert } from '@/components/ui/alert';
+import { saveResetEmail } from '@/lib/auth/reset-email';
 import { safeRedirect } from '@/lib/auth/safe-redirect';
 
 function LoginForm() {
@@ -113,6 +114,8 @@ function LoginForm() {
           <div className="mt-1 text-right">
             <Link
               href={`/forgot-password${redirectUrl !== '/home' ? `?redirect=${encodeURIComponent(redirectUrl)}` : ''}`}
+              // An address typed here is filled in on the next page.
+              onClick={() => identifier.includes('@') && saveResetEmail(identifier.trim())}
               className="inline-block py-2 text-xs font-semibold text-white underline hover:text-neutral-200"
             >
               Forgot password?

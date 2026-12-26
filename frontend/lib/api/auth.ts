@@ -37,8 +37,15 @@ export const authApi = {
     });
   },
 
+  /** The right code gives a token for `resetPassword`. */
+  verifyResetCode: async (email: string, code: string): Promise<ApiResponse<{ resetToken: string }>> => {
+    return apiClient.post<{ resetToken: string }>('/auth/verify-reset-code', { email, code }, {
+      requiresAuth: false,
+    });
+  },
+
   resetPassword: async (data: PasswordReset): Promise<ApiResponse<AuthResponseData>> => {
-    return apiClient.post<AuthResponseData>('/auth/reset-password', data, {
+    return apiClient.post<AuthResponseData>('/auth/new-password', data, {
       requiresAuth: false,
     });
   },

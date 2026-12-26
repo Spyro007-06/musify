@@ -48,16 +48,18 @@ void main() {
     expect(api.loggedIn, true);
   });
 
-  test('the emailed code sets a new password and logs in, a wrong one changes nothing', () async {
+  test('only the emailed code lets you set a new password, and that logs you in', () async {
     final api = open();
     await api.sendCode('listener@example.com');
     await expectLater(
-      api.resetPassword('listener@example.com', '000000', 'N3w-password'),
+      api.checkCode('listener@example.com', '000000'),
       throwsA(isA<ApiError>().having((e) => e.message, 'message', 'That code is wrong or has expired.')),
     );
-    expect((api.loggedIn, saved), (false, null));
+    await expectLater(api.setPassword('N3w-password'), throwsA(isA<ApiError>()));
 
-    await api.resetPassword('listener@example.com', FakeBackend.code, 'N3w-password');
+    await api.checkCode('listener@example.com', FakeBackend.code);
+    expect((api.loggedIn, saved), (false, null));
+    await api.setPassword('N3w-password');
     expect((api.user?.username, saved != null), ('listener', true));
     await expectLater(open().login('listener', FakeBackend.password), throwsA(isA<ApiError>()));
     await open().login('listener', 'N3w-password');

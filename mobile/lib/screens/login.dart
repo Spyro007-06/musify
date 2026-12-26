@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -110,6 +112,7 @@ class ForgotPasswordScreen extends StatelessWidget {
       return '/reset-password';
     },
     aside: ('I have a code', '/reset-password'),
+    checkAside: true,
     back: '/login',
     otherQuestion: 'Remembered it?',
     other: 'Log in',
@@ -118,28 +121,54 @@ class ForgotPasswordScreen extends StatelessWidget {
 }
 
 class ResetPasswordScreen extends StatelessWidget {
-  const ResetPasswordScreen({super.key, this.next, this.email});
-  final String? next, email;
+  const ResetPasswordScreen({super.key, this.next, required this.email});
+  final String? next;
+  final String email;
 
   @override
   Widget build(BuildContext context) => _AuthForm(
     title: 'Check your email.',
     // Musify doesn't say whether an address has an account.
-    subtitle: 'If you have an account, a code is on its way. Look in your spam folder too.',
+    subtitle: 'If $email has an account, a code is on its way. Look in your spam folder too.',
+    action: 'Verify Code',
+    working: 'Checking...',
+    failed: "Couldn't check the code. Please try again.",
+    next: next,
+    email: email,
+    width: 384,
+    fields: const [
+      _Field('6-digit code', '', boxes: true, autofill: [AutofillHints.oneTimeCode]),
+    ],
+    check: (values) => values.single.length < _codeLength ? 'Please enter the 6-digit code from the email' : null,
+    submit: (values) async {
+      await api.checkCode(email, values.single);
+      return '/new-password';
+    },
+    aside: ('Send a new code', '/forgot-password'),
+    back: '/forgot-password',
+    otherQuestion: 'Remembered it?',
+    other: 'Log in',
+    otherPath: '/login',
+  );
+}
+
+class NewPasswordScreen extends StatelessWidget {
+  const NewPasswordScreen({super.key, this.next, required this.email});
+  final String? next;
+  final String email;
+
+  @override
+  Widget build(BuildContext context) => _AuthForm(
+    title: 'Choose a new password.',
+    subtitle: 'Your code was right. One last step.',
     action: 'Set New Password',
     working: 'Saving...',
     failed: "Couldn't set the password. Please try again.",
     next: next,
+    email: email,
     width: 384,
-    fields: [
-      _emailField(email),
-      const _Field(
-        'Code',
-        'The number from the email',
-        keyboard: TextInputType.number,
-        autofill: [AutofillHints.oneTimeCode],
-      ),
-      const _Field(
+    fields: const [
+      _Field(
         'New Password',
         '8+ chars, upper & lowercase, a number & symbol',
         secret: true,
@@ -147,15 +176,9 @@ class ResetPasswordScreen extends StatelessWidget {
         hint: _passwordHint,
       ),
     ],
-    check: (values) {
-      final [email, code, password] = values;
-      if (!_isEmail(email)) return _notAnEmail;
-      if (code.trim().isEmpty) return 'Please enter the code from the email';
-      return _passwordProblem(password);
-    },
+    check: (values) => _passwordProblem(values.single),
     submit: (values) async {
-      final [email, code, password] = values;
-      await api.resetPassword(email.trim(), code.replaceAll(RegExp(r'\s'), ''), password);
+      await api.setPassword(values.single);
       toast('Your new password is set.', kind: Tone.success);
       return null;
     },
@@ -174,6 +197,9 @@ _Field _emailField(String? value) => _Field(
   keyboard: TextInputType.emailAddress,
   autofill: const [AutofillHints.email],
 );
+
+/// As set in Supabase, see Backend/RUNBOOK.md.
+const _codeLength = 6;
 
 const _notAnEmail = 'Please enter a valid email address';
 bool _isEmail(String value) => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value.trim());
@@ -215,6 +241,7 @@ class _Field {
     this.placeholder, {
     this.value,
     this.secret = false,
+    this.boxes = false,
     this.keyboard,
     required this.autofill,
     this.hint,
@@ -224,6 +251,9 @@ class _Field {
   /// What it starts with.
   final String? value;
   final bool secret;
+
+  /// A box for each digit of the emailed code.
+  final bool boxes;
   final TextInputType? keyboard;
   final List<String> autofill;
 
@@ -239,11 +269,13 @@ class _AuthForm extends StatefulWidget {
     required this.working,
     required this.failed,
     required this.next,
+    this.email,
     required this.width,
     required this.fields,
     required this.check,
     required this.submit,
     this.aside,
+    this.checkAside = false,
     this.back,
     required this.otherQuestion,
     required this.other,
@@ -252,6 +284,9 @@ class _AuthForm extends StatefulWidget {
 
   final String title, subtitle, action, working, failed, otherQuestion, other, otherPath;
   final String? next;
+
+  /// Whose password this is about, where an earlier page has asked for it.
+  final String? email;
   final double width;
   final List<_Field> fields;
 
@@ -263,6 +298,9 @@ class _AuthForm extends StatefulWidget {
 
   /// A link under the fields, and where it leads.
   final (String, String)? aside;
+
+  /// Whether the values have to be right for it.
+  final bool checkAside;
 
   /// Where Back leads. These pages take each other's place, so by itself it would leave them all.
   final String? back;
@@ -284,9 +322,11 @@ class _AuthFormState extends State<_AuthForm> {
     super.dispose();
   }
 
+  List<String> get _typed => [for (final v in _values) v.text];
+
   Future<void> _submit() async {
     if (_busy) return;
-    final values = [for (final v in _values) v.text];
+    final values = _typed;
     final problem = widget.check(values);
     setState(() {
       _error = problem;
@@ -303,6 +343,8 @@ class _AuthFormState extends State<_AuthForm> {
       router.go(widget.next ?? '/home');
     } on ApiError catch (e) {
       _error = e.message;
+      // Only a refused code is useless. Without a connection, it may still be right.
+      if (widget.fields.last.boxes && e.status == 400) _values.last.clear();
     } catch (_) {
       _error = widget.failed;
     } finally {
@@ -312,11 +354,14 @@ class _AuthFormState extends State<_AuthForm> {
 
   void _goTo(String path) => router.pushReplacement(
     widget.next == null ? path : '$path?redirect=${Uri.encodeComponent(widget.next!)}',
-    extra: _values.first.text.trim(),
+    extra: widget.email ?? _values.first.text.trim(),
   );
 
-  Widget _link(String label, String path) => Tap(
-    onTap: () => _goTo(path),
+  Widget _link(String label, String path, {bool check = false}) => Tap(
+    onTap: () {
+      final problem = check ? widget.check(_typed) : null;
+      problem == null ? _goTo(path) : setState(() => _error = problem);
+    },
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
       child: Text(
@@ -408,6 +453,13 @@ class _AuthFormState extends State<_AuthForm> {
             child: Text(_error!, style: text(14, color: danger300)),
           ),
         ),
+      // Not shown, but the phone saves the new password together with it.
+      if (widget.email case final email?)
+        ExcludeFocus(
+          child: Offstage(
+            child: TextFormField(initialValue: email, autofillHints: const [AutofillHints.username]),
+          ),
+        ),
       for (final (i, field) in widget.fields.indexed) ...[
         Text(
           field.label,
@@ -416,29 +468,33 @@ class _AuthFormState extends State<_AuthForm> {
         const SizedBox(height: 4),
         Semantics(
           label: field.label,
-          child: TextField(
-            controller: _values[i],
-            enabled: !_busy,
-            obscureText: field.secret && !_show,
-            keyboardType: field.keyboard ?? (field.secret ? TextInputType.visiblePassword : TextInputType.text),
-            autofillHints: field.autofill,
-            autocorrect: false,
-            enableSuggestions: !field.secret,
-            style: text(14),
-            textInputAction: field == widget.fields.last ? TextInputAction.done : TextInputAction.next,
-            onSubmitted: field == widget.fields.last ? (_) => _submit() : null,
-            decoration: InputDecoration(
-              hintText: field.placeholder,
-              suffixIcon: !field.secret
-                  ? null
-                  : IconTap(
-                      _show ? LucideIcons.eyeOff : LucideIcons.eye,
-                      label: _show ? 'Hide password' : 'Show password',
-                      size: 18,
-                      onTap: () => setState(() => _show = !_show),
-                    ),
-            ),
-          ),
+          child: field.boxes
+              ? _CodeBoxes(_values[i], autofill: field.autofill, onDone: _submit)
+              : TextField(
+                  controller: _values[i],
+                  enabled: !_busy,
+                  // With the email known, it is the only thing left to type.
+                  autofocus: widget.email != null,
+                  obscureText: field.secret && !_show,
+                  keyboardType: field.keyboard ?? (field.secret ? TextInputType.visiblePassword : TextInputType.text),
+                  autofillHints: field.autofill,
+                  autocorrect: false,
+                  enableSuggestions: !field.secret,
+                  style: text(14),
+                  textInputAction: field == widget.fields.last ? TextInputAction.done : TextInputAction.next,
+                  onSubmitted: field == widget.fields.last ? (_) => _submit() : null,
+                  decoration: InputDecoration(
+                    hintText: field.placeholder,
+                    suffixIcon: !field.secret
+                        ? null
+                        : IconTap(
+                            _show ? LucideIcons.eyeOff : LucideIcons.eye,
+                            label: _show ? 'Hide password' : 'Show password',
+                            size: 18,
+                            onTap: () => setState(() => _show = !_show),
+                          ),
+                  ),
+                ),
         ),
         if (field.hint case final hint?)
           ValueListenableBuilder(
@@ -454,7 +510,10 @@ class _AuthFormState extends State<_AuthForm> {
         if (field != widget.fields.last || widget.aside == null) const SizedBox(height: 16),
       ],
       if (widget.aside case (final label, final path)?)
-        Align(alignment: Alignment.centerRight, child: _link(label, path)),
+        Align(
+          alignment: Alignment.centerRight,
+          child: _link(label, path, check: widget.checkAside),
+        ),
       const SizedBox(height: 4),
       Pill(_busy ? widget.working : widget.action, onTap: _submit, busy: _busy, fill: brand400, height: 48),
       const Padding(padding: EdgeInsets.only(top: 12), child: SlowNotice()),
@@ -466,6 +525,73 @@ class _AuthFormState extends State<_AuthForm> {
           Text(widget.otherQuestion, style: text(14, color: neutral400)),
           _link(widget.other, widget.otherPath),
         ],
+      ),
+    ],
+  );
+}
+
+/// The boxes are only a picture on top of a single field, so that pasting and TalkBack work as in any other field.
+class _CodeBoxes extends StatelessWidget {
+  const _CodeBoxes(this.code, {required this.autofill, required this.onDone});
+  final TextEditingController code;
+  final List<String> autofill;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      Positioned.fill(
+        // The drop under the cursor would point at digits you can't see.
+        child: TextSelectionTheme(
+          data: const TextSelectionThemeData(selectionHandleColor: Colors.transparent),
+          child: TextField(
+            controller: code,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            autofillHints: autofill,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(_codeLength)],
+            // The digits in the field don't line up with the boxes, so a tap goes to the next empty one.
+            onTap: () => code.selection = TextSelection.collapsed(offset: code.text.length),
+            onSubmitted: (_) => onDone(),
+          ),
+        ),
+      ),
+      IgnorePointer(
+        child: ExcludeSemantics(
+          // As dark as the card, or the field would show between the boxes.
+          child: ColoredBox(
+            color: surface,
+            child: ValueListenableBuilder(
+              valueListenable: code,
+              builder: (_, value, _) {
+                final cursor = value.selection.isValid ? value.selection.extentOffset : value.text.length;
+                return Row(
+                  spacing: 8,
+                  children: [
+                    for (var i = 0; i < _codeLength; i++)
+                      Expanded(
+                        child: Container(
+                          constraints: const BoxConstraints(minHeight: 56),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: neutral900,
+                            borderRadius: BorderRadius.circular(6),
+                            border: i == min(cursor, _codeLength - 1)
+                                ? Border.all(color: brand400, width: 2)
+                                : Border.all(color: neutral700),
+                          ),
+                          child: Text(
+                            i < value.text.length ? value.text[i] : '',
+                            style: text(24, weight: FontWeight.w600),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
       ),
     ],
   );

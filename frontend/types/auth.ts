@@ -31,8 +31,7 @@ export interface SignupCredentials {
 }
 
 export interface PasswordReset {
-  email: string;
-  /** From the email. */
-  code: string;
+  /** From the server, for the right code. */
+  resetToken: string;
   password: string;
 }

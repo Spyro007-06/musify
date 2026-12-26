@@ -50,8 +50,13 @@ class PageApi extends Api {
   Future<dynamic> post(String path, [Json? body]) async {
     calls.add('POST $path');
     sent[path] = body;
-    if (const ['/auth/login', '/auth/signup', '/auth/reset-password'].contains(path)) {
+    if (const ['/auth/login', '/auth/signup', '/auth/new-password'].contains(path)) {
       return {'user': listener, 'accessToken': 't'};
+    }
+    if (path == '/auth/verify-reset-code') {
+      if (offline) throw const ApiError(0, "Can't reach Musify. Check your internet connection.");
+      if (body!['code'] != '123456') throw const ApiError(400, 'That code is wrong or has expired.');
+      return {'resetToken': 'from the right code'};
     }
   }
 
@@ -131,7 +136,7 @@ final catalogue = <String, Object?>{
   },
 };
 
-const _forGuests = ['/login', '/signup', '/forgot-password', '/reset-password'];
+const _forGuests = ['/login', '/signup', '/forgot-password', '/reset-password', '/new-password'];
 
 /// Lets time go by. The app is never quite still, so waiting for that would take forever.
 Future<void> pass(WidgetTester tester, num seconds) async {
@@ -210,6 +215,7 @@ void main() {
       '/signup': 'Find your frequency.',
       '/forgot-password': 'Forgot your password?',
       '/reset-password': 'Check your email.',
+      '/new-password': 'Choose a new password.',
       '/player': 'PLAYING FROM',
       '/queue': 'Now playing',
     };
@@ -231,7 +237,15 @@ void main() {
             }),
           );
           backend.newest = '9.0.0'; // So the notice on Home has to fit too.
-          await start(tester, path: path, saved: songs, loggedIn: !_forGuests.contains(path));
+          // These two get the email from the page before.
+          final needsEmail = path == '/reset-password' || path == '/new-password';
+          await start(
+            tester,
+            path: needsEmail ? '/forgot-password' : path,
+            saved: songs,
+            loggedIn: !_forGuests.contains(path),
+          );
+          if (needsEmail) router.go(path, extra: 'a.listener.with.a.very.long.name@subdomain.of.a.long.example.com');
           player.playFrom('Trending Now', Track(songs.first), Track.list(songs));
           await pass(tester, 1);
           expect(find.textContaining(words), findsWidgets);
@@ -344,23 +358,61 @@ void main() {
       expect((here(), typed(0)), ('/login', 'listener@example.com'));
 
       await tap('Forgot password?');
-      await tap('Send Code');
-      expect((here(), typed(0)), ('/reset-password', 'listener@example.com'));
-      expect(backend.sent['/auth/forgot-password'], {'email': 'listener@example.com'});
+      await type(0, 'listener');
+      await tap('I have a code');
+      expect(find.text('Please enter a valid email address'), findsOneWidget);
+      expect(here(), '/forgot-password');
 
-      await type(1, '123 456 ');
-      await type(2, 'new');
+      await type(0, 'listener@example.com');
+      await tap('Send Code');
+      expect(here(), '/reset-password');
+      expect(backend.sent['/auth/forgot-password'], {'email': 'listener@example.com'});
+      expect(find.textContaining('If listener@example.com has an account'), findsOneWidget);
+
+      // Only the code, one box per digit.
+      expect(find.byType(TextField), findsOneWidget);
+      await type(0, '123');
+      await tester.pump();
+      expect([for (final digit in '123'.split('')) find.text(digit).evaluate().length], [1, 1, 1]);
+      // A tap on any box goes on with the next empty one.
+      await tester.tapAt(tester.getTopLeft(find.byType(TextField)) + const Offset(20, 20));
+      final code = tester.widget<TextField>(find.byType(TextField)).controller!;
+      expect(code.selection, const TextSelection.collapsed(offset: 3));
+      await tap('Verify Code');
+      expect(find.text('Please enter the 6-digit code from the email'), findsOneWidget);
+      expect(backend.calls, isNot(contains('POST /auth/verify-reset-code')));
+
+      // A code that was refused goes away, one that never arrived stays.
+      await type(0, '000000');
+      await tap('Verify Code');
+      expect(find.text('That code is wrong or has expired.'), findsOneWidget);
+      expect((here(), typed(0)), ('/reset-password', ''));
+      backend.offline = true;
+      await type(0, ' 123 4567');
+      await tap('Verify Code');
+      expect((here(), typed(0)), ('/reset-password', '123456'));
+      backend.offline = false;
+
+      // Back leads to the email, not out of the app.
+      await tester.binding.handlePopRoute();
+      await pass(tester, 1);
+      expect((here(), typed(0)), ('/forgot-password', 'listener@example.com'));
+      await tap('I have a code');
+      await type(0, '123456');
+      await tap('Verify Code');
+      expect(backend.sent['/auth/verify-reset-code'], {'email': 'listener@example.com', 'code': '123456'});
+      expect((here(), api.loggedIn), ('/new-password', false));
+
+      // Only the new password.
+      expect(find.byType(TextField), findsOneWidget);
+      await type(0, 'new');
       await tap('Set New Password');
       expect(find.textContaining('Password needs 8+ characters'), findsOneWidget);
-      expect(backend.calls, isNot(contains('POST /auth/reset-password')));
+      expect(backend.calls, isNot(contains('POST /auth/new-password')));
 
-      await type(2, 'N3w-password');
+      await type(0, 'N3w-password');
       await tap('Set New Password');
-      expect(backend.sent['/auth/reset-password'], {
-        'email': 'listener@example.com',
-        'code': '123456',
-        'password': 'N3w-password',
-      });
+      expect(backend.sent['/auth/new-password'], {'resetToken': 'from the right code', 'password': 'N3w-password'});
       expect((here(), api.loggedIn), ('/albums/al1', true));
       await finish(tester);
     });
