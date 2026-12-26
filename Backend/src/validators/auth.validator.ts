@@ -20,6 +20,13 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password is required'),
 });
 
+export const forgotPasswordSchema = signupSchema.pick({ email: true });
+
+export const resetPasswordSchema = signupSchema.pick({ email: true, password: true }).extend({
+  // Supabase sends 6 digits by default and can be set to up to 10.
+  code: z.string().regex(/^\d{6,10}$/, 'Enter the code from the email'),
+});
+
 export const refreshSchema = z.object({
   refreshToken: z.string().min(1, 'Refresh token is required'),
 });

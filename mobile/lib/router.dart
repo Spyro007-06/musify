@@ -40,13 +40,24 @@ GoRouter makeRouter({String? start}) => GoRouter(
         GoRoute(path: '/playlists/:id', builder: (_, state) => PlaylistScreen(state.pathParameters['id']!)),
       ],
     ),
+    // They hand each other the email you typed.
     GoRoute(
       path: '/login',
-      builder: (_, state) => LoginScreen(next: state.uri.queryParameters['redirect']),
+      builder: (_, state) => LoginScreen(next: state.uri.queryParameters['redirect'], email: state.extra as String?),
     ),
     GoRoute(
       path: '/signup',
       builder: (_, state) => SignUpScreen(next: state.uri.queryParameters['redirect']),
+    ),
+    GoRoute(
+      path: '/forgot-password',
+      builder: (_, state) =>
+          ForgotPasswordScreen(next: state.uri.queryParameters['redirect'], email: state.extra as String?),
+    ),
+    GoRoute(
+      path: '/reset-password',
+      builder: (_, state) =>
+          ResetPasswordScreen(next: state.uri.queryParameters['redirect'], email: state.extra as String?),
     ),
     GoRoute(path: '/player', pageBuilder: (_, state) => _fromBelow(state, const PlayerScreen())),
     GoRoute(path: '/queue', pageBuilder: (_, state) => _fromBelow(state, const QueueScreen())),

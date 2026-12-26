@@ -11,6 +11,7 @@ import { authApi } from '@/lib/api/auth';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { clearCsrfToken } from '@/lib/auth/csrf';
 import { isAuthRejection, refreshWithRetry } from '@/lib/auth/refresh-with-retry';
+import { safeRedirect } from '@/lib/auth/safe-redirect';
 import { clearSessionMarker, hadSession, markSessionActive } from '@/lib/auth/session-marker';
 import { ToastViewport } from '@/components/ui/toast';
 import { AppSplash } from '@/components/layout/app-splash';
@@ -64,7 +65,8 @@ function InstalledApp() {
       const url = new URL(targetURL);
       // The app icon always asks for /home; keep the page that was open, as Android apps do.
       if (isFirst || url.origin !== window.location.origin || url.pathname === '/home') return;
-      router.push(url.pathname + url.search);
+      // An address on this site can still have a path that reads as another site.
+      router.push(safeRedirect(url.pathname + url.search));
     });
 
     const inApp = () => window.matchMedia('(display-mode: standalone) and (pointer: coarse)').matches;

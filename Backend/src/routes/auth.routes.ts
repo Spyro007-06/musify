@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { AuthController } from '@controllers/auth.controller';
 import { authenticate, optionalAuthenticate } from '@middlewares/auth';
-import { authLimiter } from '@middlewares/rateLimiter';
+import { authLimiter, passwordResetLimiter } from '@middlewares/rateLimiter';
 
 const router = Router();
 
@@ -65,6 +65,58 @@ router.post('/signup', authLimiter, AuthController.signup);
  *         description: OK
  */
 router.post('/login', authLimiter, AuthController.login);
+
+/**
+ * @swagger
+ * /auth/forgot-password:
+ *   post:
+ *     summary: Email a code for a new password
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *             properties:
+ *               email:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: OK, also when the email has no account
+ */
+router.post('/forgot-password', authLimiter, passwordResetLimiter, AuthController.forgotPassword);
+
+/**
+ * @swagger
+ * /auth/reset-password:
+ *   post:
+ *     summary: Set a new password with the emailed code, and log in
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *               - code
+ *               - password
+ *             properties:
+ *               email:
+ *                 type: string
+ *               code:
+ *                 type: string
+ *               password:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: OK
+ */
+router.post('/reset-password', authLimiter, passwordResetLimiter, AuthController.resetPassword);
 
 /**
  * @swagger

@@ -1,10 +1,10 @@
 # Musify in Flutter: the plan
 
-Written 25 December 2026, from the web app at commit `73d5d80`. Phases 1 to 5 are built and work on a virtual phone with Android 14. Next is the test on your own phone (task 2).
+Written 25 December 2026, from the web app at commit `73d5d80`. Phases 1 to 5 are built and work on a virtual phone with Android 14. Next is the test on your own phone (task 2). On 26 December 2026 you asked for two things ahead of their turn: resetting a forgotten password (task 4) and the download on the website (task 32).
 
 **Goal:** a native Android app that does what the web app does on a phone, keeps playing with the screen off, and finishes downloads by itself.
 
-**How:** a second app in a new `mobile/` folder that uses the same backend. The website keeps working as it is, and iPhone users stay on it. The current Android app (`android/`, the website inside Chrome) stays in use until phase 9.
+**How:** a second app in a new `mobile/` folder that uses the same backend. The website keeps working as it is, and iPhone users stay on it. The current Android app (`android/`, the website inside Chrome) keeps working until phase 9, but the website now offers the new one.
 
 ## The order
 
@@ -18,7 +18,7 @@ Written 25 December 2026, from the web app at commit `73d5d80`. Phases 1 to 5 ar
 | **Use it for a week** | **Decide: go on, fix first, or stop** | Nothing has been replaced yet |
 | 6. Library and playlists | Make and edit playlists, AI playlists | Daily features, low risk |
 | 7. Other screens and extras | Full Home, Browse, Discover, settings, lyrics, DJ, stats | Many screens, low risk |
-| 8. Sharing and alerts | Shared links, playlist import, Listen Together, release alerts | Alerts need the only backend change |
+| 8. Sharing and alerts | Shared links, playlist import, Listen Together, release alerts | Alerts need the only database change |
 | 9. Replace the current app | Everyone gets the new app as an update | Only when nothing is missing |
 
 Phases 1 to 5 are the first version. They took about 8 hours instead of the guessed 1½, mostly for testing and with two PC crashes in between. At that pace phases 6 to 9 take about two such days, not 3 hours. Your testing comes on top.
@@ -31,7 +31,7 @@ Phases 1 to 5 are the first version. They took about 8 hours instead of the gues
 | **Google's developer verification** | [It reaches every country from January 2027](https://www.helpnetsecurity.com/2026/11/20/android-developer-verification-power-users/), and apps from websites in the months after. People then face extra steps to install an unregistered app. The APK you offer today is affected too | [Register with Google](https://developer.android.com/developer-verification/guides). An open download on the website needs the $25 account with an ID check. The [free account](https://developer.android.com/developer-verification/guides/limited-distribution) covers up to 50 devices, each added with a QR code or link |
 | **JioSaavn changes or blocks its unofficial API** | No songs, in the app and on the website | The same risk as today, and one backend fix repairs both. It also rules out the Play Store: [its policy](https://support.google.com/googleplay/android-developer/answer/9888072?hl=en) doesn't allow downloading copyrighted songs without permission |
 | **Every change is made twice, for good** | The app and the website drift apart | After each phase, bring over what changed on the website since this plan: `git log 73d5d80.. -- frontend` |
-| **Installed apps stay old** | Someone uses a months-old version with today's backend | After the release the backend only adds to its API and never renames or removes. The first public version can already say "Update available" |
+| **Installed apps stay old** | Someone uses a months-old version with today's backend | After the release the backend only adds to its API and never renames or removes. The first public version already says when a newer one is ready |
 | **The switch costs people something** | They log in again and download their saved songs again, because Chrome holds both | Say so next to the download link and on the app's first screen |
 | **Random sign-outs** | A login key works only once. Two renewals at the same moment, or a crash before the new key is saved, lose the login | Copy the website's rules and test each one (task 3) |
 | **Crossfade stutters** | Flutter has no ready-made crossfade: [two players change their volume in small steps](https://github.com/ryanheise/just_audio/issues/815) | Smooth on the virtual phone. Your phone decides (task 2). If it fails there: songs follow each other without a gap, but don't blend |
@@ -88,7 +88,7 @@ A ticked task is built, has tests, and works on a virtual phone with Android 14 
   - From: `lib/api/client.ts`, `lib/auth/csrf.ts`, `components/providers/app-providers.tsx`
   - Checked: the website's address (see Choices) also answers login requests from outside a browser. A login with a real account is part of task 2.
   - Done when: tests show that ten requests with an expired login cause one renewal, and that only a refused renewal logs out, never a lost connection or a sleeping backend. On the phone you are still logged in after a restart.
-- [x] **4. Log in, sign up, log out** (S, after 3). `/login`, `/signup`
+- [x] **4. Log in, sign up, log out** (S, after 3). `/login`, `/signup`. Also `/forgot-password` and `/reset-password`, which the website doesn't have: a code by email, then a new password. Emails first need two settings in Supabase, see "Password reset emails" in `Backend/RUNBOOK.md`.
   - From: `app/(auth)/`, `hooks/use-auth.ts`
   - Done when: an account made in the app works on the website and the other way round, and logging out clears the player.
 - [x] **5. App frame** (M, after 4). Colours, fonts, messages, account menu and the bottom bar. The bar starts with Home, Search and Library. AI Playlist joins in phase 6.
@@ -190,7 +190,7 @@ A ticked task is built, has tests, and works on a virtual phone with Android 14 
 - [ ] **29. Listen Together** (M, after 27). `/together/:code`
   - From: `stores/together-store.ts`, `components/player/together-bar.tsx`
   - Done when: the app hosts while the website listens and the other way round, within 2 seconds of each other, also with the screen off. A friend without an account can join.
-- [ ] **30. New-release alerts** (M, after 27). The only backend change: it also remembers the app's push address and sends there.
+- [ ] **30. New-release alerts** (M, after 27). The only database change: the backend also remembers the app's push address and sends there.
   - From: `Backend/src/services/releaseAlerts.service.ts`, `lib/push.ts`
   - Done when: one release gives one alert per phone, also on a phone that had the website's alerts on. A tap opens the album. The website's alerts still pass their tests.
 
@@ -199,7 +199,7 @@ A ticked task is built, has tests, and works on a virtual phone with Android 14 
 - [ ] **31. Build it as the current app** (M, after 1 to 30). Same app ID and signing key, higher version number, website links, share sheet, and the icon shortcuts Search, Liked Songs and Downloads.
   - From: `android/`
   - Done when: it installs over the current app on a real phone as an update, and a link from WhatsApp opens the right screen.
-- [ ] **32. Download link and update notice** (S, after 31). `/musify.apk` leads to the newest APK on GitHub Releases. The website's text no longer says that new features arrive by themselves.
+- [x] **32. Download link and update notice** (S). Built early for the beta: on Android phones the website offers `/musify-beta.apk`, which leads to the APK on GitHub Releases, and Home in the app says when a newer version is ready. In phase 9 `/musify.apk` has to lead there too.
   - From: `components/user/android-app-setting.tsx`, `app/(auth)/login/page.tsx`
   - Done when: an older version shows "Update available" and leads to the new APK.
 - [ ] **33. Last check on two phones** (after 31). Yours, and one from a maker known for closing background apps, such as Xiaomi, Oppo or Vivo.
@@ -218,7 +218,7 @@ After the release, keep `android/` for a month. Android won't install an older v
 - **Same screen addresses as the website** (`/albums/…`), so website links open the right screen.
 - **Login lasts as long as on the website:** 7 days without use, then you log in again.
 - **Android 8 or newer, as today.** Tablets get the phone layout.
-- **Packages in use:** `just_audio`, `audio_service` and `audio_session` (playback), `flutter_secure_storage` (login), `flutter_riverpod` (answers from the backend), `go_router` (screens), `background_downloader` (downloads), `cached_network_image` (covers), `path_provider` (folders), `lucide_icons_flutter` (the website's icons), `material_ui` (Flutter's own buttons and fields). Still to come: `app_links` (links), `realtime_client` (Listen Together), `firebase_messaging` (alerts), `flutter_tts` (DJ), `share_plus` and `receive_sharing_intent` (sharing), `image_picker` (photos). None is discontinued, checked on 25 December 2026.
+- **Packages in use:** `just_audio`, `audio_service` and `audio_session` (playback), `flutter_secure_storage` (login), `flutter_riverpod` (answers from the backend), `go_router` (screens), `background_downloader` (downloads), `cached_network_image` (covers), `path_provider` (folders), `url_launcher` (opens the browser for an update), `lucide_icons_flutter` (the website's icons), `material_ui` (Flutter's own buttons and fields). Still to come: `app_links` (links), `realtime_client` (Listen Together), `firebase_messaging` (alerts), `flutter_tts` (DJ), `share_plus` and `receive_sharing_intent` (sharing), `image_picker` (photos). None is discontinued, checked on 25 December 2026.
 
 ## Not rebuilt
 
@@ -230,5 +230,5 @@ After the release, keep `android/` for a month. Android won't install an older v
 
 1. Phase 1: a CI check for `mobile/`, next to the two that exist.
 2. Phase 8: alerts in the backend (task 30).
-3. Phase 9: the website's download link and text, and a small file with the newest version number (task 32).
+3. Done early: two backend routes for a forgotten password (task 4), and the website's download link, its text and a small file with the newest version number (task 32).
 4. A month after the release: `android/` is removed.

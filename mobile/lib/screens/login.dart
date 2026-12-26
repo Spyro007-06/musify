@@ -9,10 +9,11 @@ import '../theme.dart';
 import '../widgets/basics.dart';
 
 class LoginScreen extends StatelessWidget {
-  const LoginScreen({super.key, this.next});
+  const LoginScreen({super.key, this.next, this.email});
 
   /// Where to go once you're in. Without it, back to where you came from.
   final String? next;
+  final String? email;
 
   @override
   Widget build(BuildContext context) => _AuthForm(
@@ -23,19 +24,21 @@ class LoginScreen extends StatelessWidget {
     failed: 'Login failed. Please try again.',
     next: next,
     width: 384,
-    fields: const [
+    fields: [
       _Field(
         'Email or Username',
         'Enter your email or username',
-        autofill: [AutofillHints.username, AutofillHints.email],
+        value: email,
+        autofill: const [AutofillHints.username, AutofillHints.email],
       ),
-      _Field('Password', 'Enter your password', secret: true, autofill: [AutofillHints.password]),
+      const _Field('Password', 'Enter your password', secret: true, autofill: [AutofillHints.password]),
     ],
     check: (values) => values.any((v) => v.trim().isEmpty) ? 'Please enter your email/username and password' : null,
     submit: (values) async {
       await api.login(values[0], values[1]);
-      return true;
+      return null;
     },
+    aside: ('Forgot password?', '/forgot-password'),
     otherQuestion: "Don't have an account?",
     other: 'Sign up',
     otherPath: '/signup',
@@ -76,14 +79,104 @@ class SignUpScreen extends StatelessWidget {
         password: password,
         displayName: name.trim().isEmpty ? null : name.trim(),
       );
-      if (!open) toast('Your account is ready. Please log in.', kind: Tone.success);
-      return open;
+      if (open) return null;
+      toast('Your account is ready. Please log in.', kind: Tone.success);
+      return '/login';
     },
     otherQuestion: 'Already have an account?',
     other: 'Log in',
     otherPath: '/login',
   );
 }
+
+class ForgotPasswordScreen extends StatelessWidget {
+  const ForgotPasswordScreen({super.key, this.next, this.email});
+  final String? next, email;
+
+  @override
+  Widget build(BuildContext context) => _AuthForm(
+    title: 'Forgot your password?',
+    subtitle: "We'll email you a code for a new one.",
+    action: 'Send Code',
+    working: 'Sending...',
+    failed: "Couldn't send the code. Please try again.",
+    next: next,
+    width: 384,
+    // Your username may be what you typed on the login page.
+    fields: [_emailField(_isEmail(email ?? '') ? email : null)],
+    check: (values) => _isEmail(values.single) ? null : _notAnEmail,
+    submit: (values) async {
+      await api.sendCode(values.single.trim());
+      return '/reset-password';
+    },
+    aside: ('I have a code', '/reset-password'),
+    back: '/login',
+    otherQuestion: 'Remembered it?',
+    other: 'Log in',
+    otherPath: '/login',
+  );
+}
+
+class ResetPasswordScreen extends StatelessWidget {
+  const ResetPasswordScreen({super.key, this.next, this.email});
+  final String? next, email;
+
+  @override
+  Widget build(BuildContext context) => _AuthForm(
+    title: 'Check your email.',
+    // Musify doesn't say whether an address has an account.
+    subtitle: 'If you have an account, a code is on its way. Look in your spam folder too.',
+    action: 'Set New Password',
+    working: 'Saving...',
+    failed: "Couldn't set the password. Please try again.",
+    next: next,
+    width: 384,
+    fields: [
+      _emailField(email),
+      const _Field(
+        'Code',
+        'The number from the email',
+        keyboard: TextInputType.number,
+        autofill: [AutofillHints.oneTimeCode],
+      ),
+      const _Field(
+        'New Password',
+        '8+ chars, upper & lowercase, a number & symbol',
+        secret: true,
+        autofill: [AutofillHints.newPassword],
+        hint: _passwordHint,
+      ),
+    ],
+    check: (values) {
+      final [email, code, password] = values;
+      if (!_isEmail(email)) return _notAnEmail;
+      if (code.trim().isEmpty) return 'Please enter the code from the email';
+      return _passwordProblem(password);
+    },
+    submit: (values) async {
+      final [email, code, password] = values;
+      await api.resetPassword(email.trim(), code.replaceAll(RegExp(r'\s'), ''), password);
+      toast('Your new password is set.', kind: Tone.success);
+      return null;
+    },
+    aside: ('Send a new code', '/forgot-password'),
+    back: '/forgot-password',
+    otherQuestion: 'Remembered it?',
+    other: 'Log in',
+    otherPath: '/login',
+  );
+}
+
+_Field _emailField(String? value) => _Field(
+  'Email',
+  'you@example.com',
+  value: value,
+  keyboard: TextInputType.emailAddress,
+  autofill: const [AutofillHints.email],
+);
+
+const _notAnEmail = 'Please enter a valid email address';
+bool _isEmail(String value) => RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(value.trim());
 
 /// What the password still needs. The login service has the same rules, but only says so after a round trip.
 List<String> passwordNeeds(String password) => [
@@ -100,21 +193,36 @@ List<String> passwordNeeds(String password) => [
   return needs.isEmpty ? ('✓ Strong enough', brand400) : ('Still needs: ${needs.join(', ')}', warning400);
 }
 
-String? signUpProblem(List<String> values) {
-  final [email, username, _, password] = values;
-  if (email.trim().isEmpty || username.trim().isEmpty || password.isEmpty) return 'Please fill in all required fields';
-  if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.trim())) return 'Please enter a valid email address';
-  if (username.trim().length < 3) return 'Username must be at least 3 characters';
-  if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(username.trim())) {
-    return 'Username can only contain letters, numbers, and underscores';
-  }
+String? _passwordProblem(String password) {
   final needs = passwordNeeds(password);
   return needs.isEmpty ? null : 'Password needs ${needs.join(', ')}';
 }
 
+String? signUpProblem(List<String> values) {
+  final [email, username, _, password] = values;
+  if (email.trim().isEmpty || username.trim().isEmpty || password.isEmpty) return 'Please fill in all required fields';
+  if (!_isEmail(email)) return _notAnEmail;
+  if (username.trim().length < 3) return 'Username must be at least 3 characters';
+  if (!RegExp(r'^[a-zA-Z0-9_]+$').hasMatch(username.trim())) {
+    return 'Username can only contain letters, numbers, and underscores';
+  }
+  return _passwordProblem(password);
+}
+
 class _Field {
-  const _Field(this.label, this.placeholder, {this.secret = false, this.keyboard, required this.autofill, this.hint});
+  const _Field(
+    this.label,
+    this.placeholder, {
+    this.value,
+    this.secret = false,
+    this.keyboard,
+    required this.autofill,
+    this.hint,
+  });
   final String label, placeholder;
+
+  /// What it starts with.
+  final String? value;
   final bool secret;
   final TextInputType? keyboard;
   final List<String> autofill;
@@ -135,6 +243,8 @@ class _AuthForm extends StatefulWidget {
     required this.fields,
     required this.check,
     required this.submit,
+    this.aside,
+    this.back,
     required this.otherQuestion,
     required this.other,
     required this.otherPath,
@@ -148,15 +258,21 @@ class _AuthForm extends StatefulWidget {
   /// What is wrong with the values, if anything.
   final String? Function(List<String> values) check;
 
-  /// True once you're logged in.
-  final Future<bool> Function(List<String> values) submit;
+  /// The page to go on with, or null once you're logged in.
+  final Future<String?> Function(List<String> values) submit;
+
+  /// A link under the fields, and where it leads.
+  final (String, String)? aside;
+
+  /// Where Back leads. These pages take each other's place, so by itself it would leave them all.
+  final String? back;
 
   @override
   State<_AuthForm> createState() => _AuthFormState();
 }
 
 class _AuthFormState extends State<_AuthForm> {
-  late final _values = [for (final _ in widget.fields) TextEditingController()];
+  late final _values = [for (final field in widget.fields) TextEditingController(text: field.value)];
   bool _busy = false, _show = false;
   String? _error;
 
@@ -178,11 +294,11 @@ class _AuthFormState extends State<_AuthForm> {
     });
     if (problem != null) return;
     try {
-      final loggedIn = await widget.submit(values);
+      final goOn = await widget.submit(values);
       // Offers to remember the password.
       TextInput.finishAutofillContext();
       if (!mounted) return;
-      if (!loggedIn) return _goTo(widget.otherPath);
+      if (goOn != null) return _goTo(goOn);
       if (widget.next == null && router.canPop()) return router.pop();
       router.go(widget.next ?? '/home');
     } on ApiError catch (e) {
@@ -194,11 +310,32 @@ class _AuthFormState extends State<_AuthForm> {
     }
   }
 
-  void _goTo(String path) =>
-      router.pushReplacement(widget.next == null ? path : '$path?redirect=${Uri.encodeComponent(widget.next!)}');
+  void _goTo(String path) => router.pushReplacement(
+    widget.next == null ? path : '$path?redirect=${Uri.encodeComponent(widget.next!)}',
+    extra: _values.first.text.trim(),
+  );
+
+  Widget _link(String label, String path) => Tap(
+    onTap: () => _goTo(path),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+      child: Text(
+        label,
+        style: text(14, weight: FontWeight.w600, color: brand400),
+      ),
+    ),
+  );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => PopScope(
+    canPop: widget.back == null,
+    onPopInvokedWithResult: (left, _) {
+      if (!left) _goTo(widget.back!);
+    },
+    child: _page(),
+  );
+
+  Widget _page() => Scaffold(
     body: DecoratedBox(
       decoration: const BoxDecoration(
         gradient: RadialGradient(
@@ -314,8 +451,10 @@ class _AuthFormState extends State<_AuthForm> {
               null => const SizedBox.shrink(),
             },
           ),
-        const SizedBox(height: 16),
+        if (field != widget.fields.last || widget.aside == null) const SizedBox(height: 16),
       ],
+      if (widget.aside case (final label, final path)?)
+        Align(alignment: Alignment.centerRight, child: _link(label, path)),
       const SizedBox(height: 4),
       Pill(_busy ? widget.working : widget.action, onTap: _submit, busy: _busy, fill: brand400, height: 48),
       const Padding(padding: EdgeInsets.only(top: 12), child: SlowNotice()),
@@ -325,16 +464,7 @@ class _AuthFormState extends State<_AuthForm> {
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           Text(widget.otherQuestion, style: text(14, color: neutral400)),
-          Tap(
-            onTap: () => _goTo(widget.otherPath),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-              child: Text(
-                widget.other,
-                style: text(14, weight: FontWeight.w600, color: brand400),
-              ),
-            ),
-          ),
+          _link(widget.other, widget.otherPath),
         ],
       ),
     ],

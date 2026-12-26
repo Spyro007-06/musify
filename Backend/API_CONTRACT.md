@@ -25,7 +25,7 @@ Paginated list endpoints add `meta: { page, limit, total, totalPages, hasNextPag
 
 **CSRF**: every mutating request (`POST`/`PUT`/`PATCH`/`DELETE`) requires an `x-csrf-token` header, obtained first via `GET /api/auth/csrf` (returns `{ csrfToken }`; also sets the paired `x-csrf-token` cookie the double-submit check compares against). `GET`/`HEAD`/`OPTIONS` are exempt.
 
-**Rate limiting**: global default `100` requests / `15 min` per client (`RATE_LIMIT_MAX`/`RATE_LIMIT_WINDOW_MS`); `/api/auth/signup` and `/api/auth/login` are additionally capped at `10` / `15 min` (`AUTH_RATE_LIMIT_MAX`). Exceeding either returns `429`.
+**Rate limiting**: global default `100` requests / `15 min` per client (`RATE_LIMIT_MAX`/`RATE_LIMIT_WINDOW_MS`); `/api/auth/signup`, `/api/auth/login` and the two password reset routes are additionally capped at `10` / `15 min` (`AUTH_RATE_LIMIT_MAX`). Exceeding either returns `429`.
 
 **Common object shapes** (fields as actually mapped from the JioSaavn catalog — `src/services/saavn.service.ts`):
 
@@ -59,6 +59,8 @@ Playlist (catalog-sourced, e.g. mood results) {
 |---|---|---|---|
 | POST | `/auth/signup` | none | auth (10/15min) |
 | POST | `/auth/login` | none | auth (10/15min) |
+| POST | `/auth/forgot-password` | none | auth (10/15min), and 10/hour per email shared with the next one |
+| POST | `/auth/reset-password` | none | the same |
 | POST | `/auth/logout` | optional | global |
 | POST | `/auth/refresh` | none | global |
 | GET | `/auth/me` | required | global |
@@ -66,6 +68,8 @@ Playlist (catalog-sourced, e.g. mood results) {
 
 - **POST /auth/signup** — body: `{ email: string, username: string, password: string, displayName?: string, role?: 'USER'|'ARTIST' }` → `201`, `data`: created user profile + session tokens.
 - **POST /auth/login** — body: `{ email? or username?: string, password: string }` (one of email/username required) → `200`, `data`: user profile + session tokens.
+- **POST /auth/forgot-password** — body: `{ email: string }` → `200`, no `data`, also when the email has no account. Emails a code that works once, for an hour. `429` within a minute of the last code, `503` when no email can be sent (see RUNBOOK.md, "Password reset emails").
+- **POST /auth/reset-password** — body: `{ email: string, code: string, password: string }` → `200`, `data`: as for login. Sets the new password and ends every other login (an access token that is already out works until it expires, within the hour). `400` for a wrong or expired code.
 - **POST /auth/logout** — body: `{ refreshToken?: string }` → `200`.
 - **POST /auth/refresh** — body: `{ refreshToken: string }` → `200`, `data`: new session tokens plus `user` (current profile, resolved server-side so callers don't need a follow-up `GET /auth/me`; `null` if the profile lookup itself failed).
 - **GET /auth/me** — → `200`, `data`: current user profile.

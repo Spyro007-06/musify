@@ -1,7 +1,7 @@
 name: musify
 description: "Musify for Android"
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.2.0+2
 
 environment:
   sdk: ^3.13.2
@@ -20,6 +20,7 @@ dependencies:
   lucide_icons_flutter: ^4.0.5
   material_ui: ^1.14.0
   path_provider: ^2.1.7
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

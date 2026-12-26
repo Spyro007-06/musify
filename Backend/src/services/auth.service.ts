@@ -1,6 +1,8 @@
 import { supabase, supabaseAdmin } from '@config/supabase';
 import { prisma } from '@config/database';
 import { ApiError } from '@utils/ApiError';
+import { logger } from '@utils/logger';
+import { HTTP_STATUS } from '@constants/httpCodes';
 import { ERROR_MESSAGES } from '@constants/messages';
 import { IUser } from '@interfaces/IUser';
 import { signupSchema } from '@validators/auth.validator';
@@ -169,6 +171,46 @@ export class AuthService {
       user: this.formatUser(user),
       session: data.session,
     };
+  }
+
+  /**
+   * Emails a code for a new password. Supabase sends it, and answers the same
+   * for an address without an account.
+   */
+  public static async sendPasswordResetCode(email: string): Promise<void> {
+    const { error } = await supabase.auth.resetPasswordForEmail(email);
+    if (!error) return;
+
+    if (error.code === 'over_email_send_rate_limit') {
+      throw ApiError.tooManyRequests(ERROR_MESSAGES.OTP_TOO_SOON);
+    }
+    // Without its message, which can contain the address. See "Password reset emails" in RUNBOOK.md.
+    logger.error('Password reset email not sent', { code: error.code ?? error.name, status: error.status });
+    throw new ApiError(HTTP_STATUS.SERVICE_UNAVAILABLE, ERROR_MESSAGES.OTP_NOT_SENT);
+  }
+
+  /**
+   * Sets a new password for whoever has the emailed code, and logs them in.
+   */
+  public static async resetPassword(
+    email: string,
+    code: string,
+    password: string
+  ): Promise<{ user: IUser; session: any }> {
+    const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'recovery' });
+    if (error || !data.user) {
+      throw ApiError.badRequest(ERROR_MESSAGES.OTP_INVALID);
+    }
+
+    // Supabase logs out every device with this, the session from the code included.
+    const { error: passwordError } = await supabaseAdmin.auth.admin.updateUserById(data.user.id, { password });
+    if (passwordError) {
+      throw passwordError.code === 'weak_password'
+        ? ApiError.unprocessable(passwordError.message)
+        : ApiError.internal(ERROR_MESSAGES.INTERNAL_SERVER_ERROR);
+    }
+
+    return this.login(email, password);
   }
 
   /**

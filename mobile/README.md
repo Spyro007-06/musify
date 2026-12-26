@@ -3,7 +3,7 @@
 A native app on the same backend and accounts as the website. It installs next to the current app in `android/`
 (`app.vercel.musify_adv.beta`) until it replaces it. The order of work and the risks are in `tasks/plan.md`.
 
-It has login and sign-up, a simple Home, search, albums, artists, liked songs, playlists to play, the player with its
+It has login, sign-up and a password reset by email, a simple Home, search, albums, artists, liked songs, playlists to play, the player with its
 queue, and downloads. Everything else is still only on the website.
 
 ## Run and test
@@ -25,15 +25,33 @@ dart run test/fake_backend.dart
 flutter run --dart-define=API=http://10.0.2.2:8787/api    # 10.0.2.2 is this computer, seen from the emulator
 ```
 
-## Build
+## Publish a version
 
-```bash
-flutter build apk --release --target-platform android-arm64,android-arm
-```
+The website offers the APK on Android phones, on its login page and in Settings. The file itself is on GitHub Releases.
 
-The APK is in `build/app/outputs/flutter-apk/`. It is for real phones; on an emulator use `flutter run`. It is signed
-with this computer's debug key, so it's only for trying out: an APK built on another computer can't update it. The real
-key comes in the last phase of the plan.
+1. Raise the version in `pubspec.yaml` (both parts, `0.2.0` and `+2`) and in `lib/api.dart`.
+2. Build it. The APK is for real phones; on an emulator use `flutter run`.
+
+   ```bash
+   flutter build apk --release --target-platform android-arm64,android-arm
+   cp build/app/outputs/flutter-apk/app-release.apk build/musify-beta.apk
+   ```
+
+3. Check its key. The SHA-256 has to be the one in `frontend/public/.well-known/assetlinks.json`, or phones refuse the
+   update. The key is the current app's (see `android/README.md`); a computer without it uses its own debug key.
+
+   ```bash
+   apksigner verify --print-certs build/musify-beta.apk
+   ```
+
+4. Put it on GitHub Releases.
+
+   ```bash
+   gh release create app-0.2.0 build/musify-beta.apk --title "Musify for Android 0.2.0"
+   ```
+
+5. Last, set the version in `frontend/public/musify-beta.json` and deploy the website. `/musify-beta.apk` then leads to
+   the new release, and Home in the installed apps says that it's ready.
 
 If Gradle on Windows stops with "Unable to establish loopback connection", set
 `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=<a short folder path that exists>`.
@@ -48,5 +66,6 @@ If Gradle on Windows stops with "Unable to establish loopback connection", set
 | `lib/engine.dart` | The two players that take turns, and Android's sound |
 | `lib/downloads.dart` | Songs saved on the phone |
 | `lib/app.dart` | What all screens share: answers from the backend, likes, messages |
+| `lib/screens/login.dart` | Login, sign-up and the two pages of the password reset |
 | `lib/router.dart`, `lib/screens/` | The website's addresses, and a screen for each |
 | `android/…/HeadsetKeys.kt` | Fixes what audio_service makes of headset buttons |

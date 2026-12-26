@@ -154,8 +154,18 @@ export const globalLimiter = redisEnabled
  * calls (Gemini, bulk catalog matching). Must run after `authenticate`.
  */
 export function userHourlyLimiter(prefix: string, max: number, message: string) {
+  // A failed call (e.g. the screenshot reader busy, retried by the client) isn't usage.
+  return hourlyLimiter(prefix, max, message, (req) => `user:${req.user?.id ?? req.ip}`, { skipFailedRequests: true });
+}
+
+function hourlyLimiter(
+  prefix: string,
+  max: number,
+  message: string,
+  getIdentifier: (req: Request) => string,
+  { skipFailedRequests = false } = {}
+) {
   const windowMs = 60 * 60 * 1000;
-  const getIdentifier = (req: Request) => `user:${req.user?.id ?? req.ip}`;
   const memoryLimiter = rateLimit({
     windowMs,
     max,
@@ -168,8 +178,7 @@ export function userHourlyLimiter(prefix: string, max: number, message: string) 
     // trust proxy is deliberately `true` (see app.ts); skip the lib's warning about it.
     validate: { trustProxy: false },
     keyGenerator: getIdentifier,
-    // A failed call (e.g. the screenshot reader busy, retried by the client) isn't usage.
-    skipFailedRequests: true,
+    skipFailedRequests,
   });
   return redisEnabled ? createUpstashLimiter(prefix, max, windowMs, message, memoryLimiter, { getIdentifier }) : memoryLimiter;
 }
@@ -178,6 +187,19 @@ export const aiLimiter = userHourlyLimiter('ai', env.AI_RATE_LIMIT_MAX, "You've 
 export const importLimiter = userHourlyLimiter('import', env.IMPORT_RATE_LIMIT_MAX, 'Too many playlist imports.');
 // Lyric translations and lyric searches call Gemini (a shared free quota); cached translations still count, cheaply.
 export const lyricsLimiter = userHourlyLimiter('lyrics', 60, "You've translated and searched a lot of lyrics.");
+
+/**
+ * Reset codes sent to one email address, and tries at them. By address on top
+ * of authLimiter, because a code is short and a caller can make up its IP
+ * (`trust proxy` in app.ts).
+ */
+export const passwordResetLimiter = hourlyLimiter(
+  'password-reset',
+  10,
+  'Too many tries for this email address.',
+  // No address is longer, and every key stays in memory for an hour.
+  (req) => `email:${String(req.body?.email).trim().toLowerCase().slice(0, 254)}`
+);
 
 const memoryAuthLimiter = rateLimit({
   windowMs: env.RATE_LIMIT_WINDOW_MS,

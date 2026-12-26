@@ -1,9 +1,10 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '@services/auth.service';
-import { signupSchema, loginSchema } from '@validators/auth.validator';
+import { signupSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } from '@validators/auth.validator';
 import { sendSuccess } from '@utils/ApiResponse';
-import { HTTP_STATUS } from '@constants/httpCodes';
+import { HTTP_STATUS, HttpStatus } from '@constants/httpCodes';
 import { SUCCESS_MESSAGES } from '@constants/messages';
+import { IUser } from '@interfaces/IUser';
 import { AuthenticatedRequest } from '@/types/express';
 
 const SESSION_COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000; // 7 days
@@ -20,26 +21,31 @@ function setSessionCookie(res: Response, refreshToken: string): void {
   });
 }
 
+/** Every way in ends the same: the profile, an access token, and the refresh token as a cookie. */
+function sendSession(
+  res: Response,
+  { user, session }: { user: IUser; session: any },
+  message: string,
+  statusCode: HttpStatus = HTTP_STATUS.OK
+): void {
+  if (session?.refresh_token) {
+    setSessionCookie(res, session.refresh_token);
+  }
+
+  sendSuccess({
+    res,
+    statusCode,
+    message,
+    data: { user, accessToken: session?.access_token, expiresIn: session?.expires_in },
+  });
+}
+
 export class AuthController {
   public static async signup(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const validatedData = signupSchema.parse(req.body);
       const result = await AuthService.signup(validatedData);
-
-      if (result.session?.refresh_token) {
-        setSessionCookie(res, result.session.refresh_token);
-      }
-
-      sendSuccess({
-        res,
-        statusCode: HTTP_STATUS.CREATED,
-        message: SUCCESS_MESSAGES.SIGNUP_SUCCESS,
-        data: {
-          user: result.user,
-          accessToken: result.session?.access_token,
-          expiresIn: result.session?.expires_in,
-        },
-      });
+      sendSession(res, result, SUCCESS_MESSAGES.SIGNUP_SUCCESS, HTTP_STATUS.CREATED);
     } catch (error) {
       next(error);
     }
@@ -51,21 +57,27 @@ export class AuthController {
       const emailOrUsername = email || username || '';
 
       const result = await AuthService.login(emailOrUsername, password);
+      sendSession(res, result, SUCCESS_MESSAGES.LOGIN_SUCCESS);
+    } catch (error) {
+      next(error);
+    }
+  }
 
-      if (result.session?.refresh_token) {
-        setSessionCookie(res, result.session.refresh_token);
-      }
+  public static async forgotPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { email } = forgotPasswordSchema.parse(req.body);
+      await AuthService.sendPasswordResetCode(email);
+      sendSuccess({ res, statusCode: HTTP_STATUS.OK, message: SUCCESS_MESSAGES.OTP_SENT });
+    } catch (error) {
+      next(error);
+    }
+  }
 
-      sendSuccess({
-        res,
-        statusCode: HTTP_STATUS.OK,
-        message: SUCCESS_MESSAGES.LOGIN_SUCCESS,
-        data: {
-          user: result.user,
-          accessToken: result.session?.access_token,
-          expiresIn: result.session?.expires_in,
-        },
-      });
+  public static async resetPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { email, code, password } = resetPasswordSchema.parse(req.body);
+      const result = await AuthService.resetPassword(email, code, password);
+      sendSession(res, result, SUCCESS_MESSAGES.PASSWORD_RESET_SUCCESS);
     } catch (error) {
       next(error);
     }

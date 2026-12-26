@@ -18,7 +18,9 @@ export const ERROR_MESSAGES = {
   INVALID_TOKEN: 'Invalid or expired token.',
   TOKEN_EXPIRED: 'Your session has expired. Please log in again.',
   REFRESH_TOKEN_INVALID: 'Invalid refresh token.',
-  OTP_INVALID: 'Invalid or expired OTP.',
+  OTP_INVALID: 'That code is wrong or has expired.',
+  OTP_TOO_SOON: 'Please wait a minute, then ask for a code again.',
+  OTP_NOT_SENT: "We can't send emails right now. Please try again later.",
   OTP_ALREADY_USED: 'This OTP has already been used.',
   PASSWORD_SAME_AS_OLD: 'New password must be different from the current password.',
   WRONG_PASSWORD: 'Current password is incorrect.',
@@ -67,7 +69,7 @@ export const SUCCESS_MESSAGES = {
   EMAIL_VERIFIED: 'Email verified successfully.',
   PASSWORD_RESET_SUCCESS: 'Password reset successfully.',
   PASSWORD_CHANGED: 'Password changed successfully.',
-  OTP_SENT: 'OTP sent to your email address.',
+  OTP_SENT: 'If this email has an account, a code is on its way.',
   TOKEN_REFRESHED: 'Access token refreshed.',
 
   // Tracks

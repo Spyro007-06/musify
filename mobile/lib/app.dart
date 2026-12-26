@@ -69,6 +69,17 @@ final likedSongs = StreamProvider.autoDispose<List<Track>>((ref) async* {
 
 const recentSongs = '/music/recently-played?page=1&limit=50';
 
+/// Whether the website offers another version than this one: Android doesn't update apps from a website by itself.
+/// shortcut: any other version counts as newer, compare the numbers if the website ever goes back to an older one
+final updateReady = FutureProvider.autoDispose((ref) async {
+  _keep(ref);
+  try {
+    return await api.newestVersion() != version;
+  } catch (_) {
+    return false;
+  }
+});
+
 /// Keeps an answer for five minutes after the last screen that shows it, and asks again when one opens later than that.
 KeepAliveLink _keep(Ref ref) {
   const fresh = Duration(minutes: 5);

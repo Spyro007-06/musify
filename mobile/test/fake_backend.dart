@@ -14,13 +14,16 @@ Future<void> main() async {
   final backend = FakeBackend(live: 'https://musify-adv.vercel.app');
   await backend.start(8787);
   stdout.writeln('Fake backend on http://127.0.0.1:8787/api. Log in as "listener" with "${FakeBackend.password}".');
-  // Settings for a test run: POST /fake?down=3, ?expired=1, ?refused=1, ?broken=5, ?portal=1
+  // Settings for a test run: POST /fake?down=3, ?expired=1, ?refused=1, ?broken=5, ?portal=1, ?newest=9.0.0
 }
 
 class FakeBackend {
   FakeBackend({this.live});
 
   static const password = 'Passw0rd!';
+
+  /// What the email would say.
+  static const code = '123456';
   static const user = {
     'id': 'u1',
     'email': 'listener@example.com',
@@ -48,6 +51,12 @@ class FakeBackend {
 
   /// This many songs of each list can't be played.
   int broken = 0;
+
+  /// The version that the website offers.
+  String? newest;
+
+  /// What logs you in now, after a reset.
+  String _password = password;
 
   /// Seconds a login lasts.
   int lasts = 3600;
@@ -102,11 +111,14 @@ class FakeBackend {
       down = int.parse(set['down'] ?? '$down');
       limited = int.parse(set['limited'] ?? '$limited');
       broken = int.parse(set['broken'] ?? '$broken');
+      newest = set['newest'] ?? newest;
       if (set['portal'] != null) portal = set['portal'] == '1';
       if (set['expired'] == '1') access.clear();
       if (set['refused'] == '1') refresh.clear();
       return _json(response, {'calls': calls, 'liked': liked, 'history': history, 'reports': reports});
     }
+
+    if (path == '/musify-beta.json') return _json(response, {'version': newest});
 
     calls.add(call);
     if (portal) {
@@ -163,13 +175,21 @@ class FakeBackend {
     switch (call) {
       case 'POST /auth/login':
         final who = json['email'] ?? json['username'];
-        if (json['password'] != password || (who != user['email'] && who != user['username'])) {
+        if (json['password'] != _password || (who != user['email'] && who != user['username'])) {
           return no(401, 'Invalid email or password.');
         }
         return ok(session());
       case 'POST /auth/signup':
         if (json['username'] == 'taken') return no(409, 'Username is already taken.');
         if (json['username'] == 'confirm') return ok({'user': user});
+        return ok(session());
+      case 'POST /auth/forgot-password':
+        return ok(null);
+      case 'POST /auth/reset-password':
+        if (json['email'] != user['email'] || json['code'] != code) {
+          return no(400, 'That code is wrong or has expired.');
+        }
+        _password = json['password'] as String;
         return ok(session());
       case 'POST /auth/refresh':
         await slowRenewal;

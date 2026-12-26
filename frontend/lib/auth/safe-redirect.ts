@@ -1,7 +1,7 @@
 // Made up: a value that still has this origin brought no site of its own.
 const BASE = 'https://app.invalid';
 
-/** Where to go after login or sign-up: the page address's `redirect` if it is a path inside the app, otherwise home. */
+/** `value` if it is a path inside the app, otherwise home. For paths from outside: `redirect` on the login page, a link that opens the running app. */
 export const safeRedirect = (value: string | null): string => {
   try {
     const { origin, pathname, search, hash } = new URL(value || '/home', BASE);

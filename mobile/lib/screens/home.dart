@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../api.dart';
 import '../app.dart';
@@ -50,6 +51,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         return ref.refresh(remote(_trending).future);
       },
       slivers: [
+        if (ref.watch(updateReady).value ?? false) box(const _Update()),
         box(const _Greeting()),
         box(top: 20, _shortcuts(recent, trending)),
         if (recent.isNotEmpty)
@@ -146,6 +148,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ],
     );
   }
+}
+
+class _Update extends StatelessWidget {
+  const _Update();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 20),
+    padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+    decoration: BoxDecoration(
+      color: surface,
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: neutral800),
+    ),
+    child: Row(
+      spacing: 12,
+      children: [
+        Expanded(child: Text('A new version of Musify is ready.', style: text(14))),
+        Pill(
+          'Download',
+          // The browser downloads it, and Android then offers to install it over this one.
+          onTap: () =>
+              launchUrl(Uri.parse(apiAddress).resolve('/musify-beta.apk'), mode: LaunchMode.externalApplication),
+        ),
+      ],
+    ),
+  );
 }
 
 class _Greeting extends StatelessWidget {

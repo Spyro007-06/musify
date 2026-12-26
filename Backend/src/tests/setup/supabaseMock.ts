@@ -35,6 +35,8 @@ jest.mock('@config/supabase', () => ({
     auth: {
       signInWithPassword: jest.fn(),
       refreshSession: jest.fn(),
+      resetPasswordForEmail: jest.fn(),
+      verifyOtp: jest.fn(),
       getClaims: jest.fn(),
     },
   },
@@ -42,6 +44,7 @@ jest.mock('@config/supabase', () => ({
     auth: {
       admin: {
         createUser: jest.fn(),
+        updateUserById: jest.fn(),
         signOut: jest.fn(),
       },
     },
@@ -53,19 +56,25 @@ const { supabase, supabaseAdmin } = require('@config/supabase');
 export const supabaseAuthMock = supabase.auth as {
   signInWithPassword: jest.Mock;
   refreshSession: jest.Mock;
+  resetPasswordForEmail: jest.Mock;
+  verifyOtp: jest.Mock;
   getClaims: jest.Mock;
 };
 
 export const supabaseAdminAuthMock = supabaseAdmin.auth.admin as {
   createUser: jest.Mock;
+  updateUserById: jest.Mock;
   signOut: jest.Mock;
 };
 
 beforeEach(() => {
   supabaseAuthMock.signInWithPassword.mockReset();
   supabaseAuthMock.refreshSession.mockReset();
+  supabaseAuthMock.resetPasswordForEmail.mockReset();
+  supabaseAuthMock.verifyOtp.mockReset();
   supabaseAuthMock.getClaims.mockReset();
   supabaseAuthMock.getClaims.mockImplementation(defaultGetClaims);
   supabaseAdminAuthMock.createUser.mockReset();
+  supabaseAdminAuthMock.updateUserById.mockReset();
   supabaseAdminAuthMock.signOut.mockReset();
 });

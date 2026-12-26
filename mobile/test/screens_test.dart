@@ -26,7 +26,12 @@ class PageApi extends Api {
   final answers = <String, Object?>{};
   final waiting = <String, Completer<void>>{};
   final calls = <String>[];
+  final sent = <String, Json?>{};
+  String newest = version;
   bool offline = false;
+
+  @override
+  Future<String> newestVersion() async => newest;
 
   @override
   Future<dynamic> get(String path, [Map<String, String>? query]) async {
@@ -44,7 +49,10 @@ class PageApi extends Api {
   @override
   Future<dynamic> post(String path, [Json? body]) async {
     calls.add('POST $path');
-    if (path == '/auth/login' || path == '/auth/signup') return {'user': listener, 'accessToken': 't'};
+    sent[path] = body;
+    if (const ['/auth/login', '/auth/signup', '/auth/reset-password'].contains(path)) {
+      return {'user': listener, 'accessToken': 't'};
+    }
   }
 
   @override
@@ -123,6 +131,8 @@ final catalogue = <String, Object?>{
   },
 };
 
+const _forGuests = ['/login', '/signup', '/forgot-password', '/reset-password'];
+
 /// Lets time go by. The app is never quite still, so waiting for that would take forever.
 Future<void> pass(WidgetTester tester, num seconds) async {
   for (var i = 0; i < seconds * 4; i++) {
@@ -198,6 +208,8 @@ void main() {
       '/playlists/p1': 'Downloaded',
       '/login': 'Welcome back.',
       '/signup': 'Find your frequency.',
+      '/forgot-password': 'Forgot your password?',
+      '/reset-password': 'Check your email.',
       '/player': 'PLAYING FROM',
       '/queue': 'Now playing',
     };
@@ -218,7 +230,8 @@ void main() {
               ],
             }),
           );
-          await start(tester, path: path, saved: songs, loggedIn: !const ['/login', '/signup'].contains(path));
+          backend.newest = '9.0.0'; // So the notice on Home has to fit too.
+          await start(tester, path: path, saved: songs, loggedIn: !_forGuests.contains(path));
           player.playFrom('Trending Now', Track(songs.first), Track.list(songs));
           await pass(tester, 1);
           expect(find.textContaining(words), findsWidgets);
@@ -304,6 +317,62 @@ void main() {
       await tester.tap(find.text('Log In'));
       await pass(tester, 1);
       expect(here(), '/library');
+      await finish(tester);
+    });
+
+    testWidgets('a forgotten password: a code by email, a new password, and back to where you were', (tester) async {
+      await start(tester, path: '/search', loggedIn: false);
+      open('/albums/al1');
+      await pass(tester, 1);
+      Future<void> tap(String words) async {
+        await tester.ensureVisible(find.text(words));
+        await tester.tap(find.text(words));
+        await pass(tester, 1);
+      }
+
+      Future<void> type(int field, String words) => tester.enterText(find.byType(TextField).at(field), words);
+      String typed(int field) => tester.widget<TextField>(find.byType(TextField).at(field)).controller!.text;
+
+      await tap('Log in');
+      await type(0, 'listener@example.com');
+      await tap('Forgot password?');
+      expect((here(), typed(0)), ('/forgot-password', 'listener@example.com'));
+
+      // Back leads to the login page, not out of the app.
+      await tester.binding.handlePopRoute();
+      await pass(tester, 1);
+      expect((here(), typed(0)), ('/login', 'listener@example.com'));
+
+      await tap('Forgot password?');
+      await tap('Send Code');
+      expect((here(), typed(0)), ('/reset-password', 'listener@example.com'));
+      expect(backend.sent['/auth/forgot-password'], {'email': 'listener@example.com'});
+
+      await type(1, '123 456 ');
+      await type(2, 'new');
+      await tap('Set New Password');
+      expect(find.textContaining('Password needs 8+ characters'), findsOneWidget);
+      expect(backend.calls, isNot(contains('POST /auth/reset-password')));
+
+      await type(2, 'N3w-password');
+      await tap('Set New Password');
+      expect(backend.sent['/auth/reset-password'], {
+        'email': 'listener@example.com',
+        'code': '123456',
+        'password': 'N3w-password',
+      });
+      expect((here(), api.loggedIn), ('/albums/al1', true));
+      await finish(tester);
+    });
+
+    testWidgets('Home offers a newer version of the app, once there is one', (tester) async {
+      await start(tester);
+      expect(find.text('Download'), findsNothing);
+      await finish(tester);
+      container = ProviderContainer(retry: (_, _) => null);
+      backend.newest = '9.0.0';
+      await start(tester);
+      expect(find.text('A new version of Musify is ready.'), findsOneWidget);
       await finish(tester);
     });
 
