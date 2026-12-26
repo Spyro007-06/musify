@@ -43,7 +43,7 @@ Album {
 }
 Artist {
   id: string; name: string; image: string | null; followers: number; isVerified: boolean;
-  genres: string[]; bio: string; isFollowing?: boolean; // isFollowing present on GET /artists/:id
+  genres: string[]; bio: string; isFollowing?: boolean; // isFollowing present on GET /artists/:id; bio is several paragraphs, or a one-line placeholder
 }
 Playlist (catalog-sourced, e.g. mood results) {
   id: string; title: string; description: string; cover: string | null; tracksCount: number;

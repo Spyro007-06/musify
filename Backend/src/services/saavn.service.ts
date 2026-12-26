@@ -8,6 +8,7 @@ import { dedupeById } from '@utils/dedupe';
 import { env } from '@config/env';
 import { viaSaavnProxy, withoutSimilarBios } from '@utils/saavnProxy';
 import { unescapeHtml } from '@utils/unescapeHtml';
+import { fixMojibake } from '@utils/fixMojibake';
 
 // Route jiosaavn-sdk's requests through the Mumbai relay when configured
 // (see utils/saavnProxy.ts for why). Installed once, before any SDK call.
@@ -213,6 +214,15 @@ export class SaavnService {
 
     const name = unescapeHtml(item.name || '');
 
+    // JioSaavn sends a bio as titled sections, for the few artists that have one.
+    const sections: any[] = Array.isArray(item.bio) ? item.bio : [];
+    const bio = sections
+      .map((s) => ({ title: unescapeHtml(s?.title).trim(), text: unescapeHtml(s?.text).trim() }))
+      .filter((s) => s.text)
+      .map((s) => (s.title ? `${s.title}\n${s.text}` : s.text))
+      .join('\n\n')
+      .replace(/\r/g, '');
+
     return {
       id: item.id,
       name,
@@ -220,7 +230,7 @@ export class SaavnService {
       followers: isNaN(followers) ? 0 : followers,
       isVerified: item.isVerified || false,
       genres: item.dominantLanguage ? [item.dominantLanguage] : [],
-      bio: typeof item.bio === 'string' && item.bio ? unescapeHtml(item.bio) : `Official profile of ${name} on Musify.`
+      bio: fixMojibake(bio) || `Official profile of ${name} on Musify.`
     };
   }
 
