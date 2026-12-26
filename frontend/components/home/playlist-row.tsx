@@ -19,8 +19,8 @@ export interface PlaylistShelfProps {
 export function PlaylistShelf({ title, result, onPlay }: PlaylistShelfProps) {
   const { data, isLoading, isError, error, refetch } = result;
   const shown = React.useMemo(() => sessionShuffle(data || []).slice(0, 10), [data]);
-  // Spotify just drops a row with nothing in it rather than showing an empty state.
-  if (!isLoading && !isError && shown.length === 0) return null;
+  // A row with one or two playlists looks broken, so drop it, as Spotify does with an empty one.
+  if (!isLoading && !isError && shown.length < 3) return null;
 
   return (
     <MusicSection

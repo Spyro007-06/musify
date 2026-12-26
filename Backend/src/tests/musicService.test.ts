@@ -12,20 +12,22 @@ const track = (overrides: Partial<any> = {}) => ({
 });
 
 describe('MusicService.getRecommended', () => {
-  it('prioritizes explicit favourite genres over likes/history/generic trending', async () => {
+  it('uses explicit favourite genres for a user who has not played or liked anything yet', async () => {
     prismaMock.genreAffinity.findMany.mockResolvedValue([
       { userId: 'user-1', genre: 'jazz', score: 10 } as any,
     ]);
     saavnMock.getRecommendationsByGenres.mockResolvedValue([track({ id: 'jazz-pick' })]);
     prismaMock.likedTrack.findMany.mockResolvedValue([]);
+    prismaMock.listeningHistory.findMany.mockResolvedValue([]);
+    prismaMock.skippedSongs.findMany.mockResolvedValue([]);
+    prismaMock.dislikedSong.findMany.mockResolvedValue([]);
 
     const result = await MusicService.getRecommended('user-1');
 
     expect(saavnMock.getRecommendationsByGenres).toHaveBeenCalledWith(['jazz'], 20);
     expect(result.tracks.some((t: any) => t.id === 'jazz-pick')).toBe(true);
-    expect(result.personalized).toBe(true);
-    // The genre branch returns before ever touching the likes/history signal query.
-    expect(prismaMock.listeningHistory.findMany).not.toHaveBeenCalled();
+    expect(result.basis).toBe('taste');
+    expect(saavnMock.getSongSuggestions).not.toHaveBeenCalled();
   });
 
   it('falls back to likes/history-derived recs when the user has no favourite genres', async () => {
@@ -54,6 +56,76 @@ describe('MusicService.getRecommended', () => {
 
     expect(result.tracks.some((t: any) => t.id === 'generic-trending')).toBe(true);
     expect(result.personalized).toBe(false);
+  });
+});
+
+describe('MusicService.getRecommended — from what the user plays', () => {
+  const rows = (...ids: string[]) => ids.map((trackId) => ({ trackId })) as any;
+  // Each seed's radio: 8 songs by 8 artists, named after the seed.
+  const radioOf = (seed: string) =>
+    Array.from({ length: 8 }, (_, i) =>
+      track({ id: `${seed}-r${i}`, title: `${seed} radio ${i}`, genre: 'tamil', artists: [{ id: `${seed}-a${i}`, name: `${seed} ${i}` }] })
+    );
+
+  beforeEach(() => {
+    // A saved language used to mean plain trending here, whatever the user played.
+    prismaMock.userPreferences.findUnique.mockResolvedValue({ favouriteLanguages: ['Tamil'] } as any);
+    prismaMock.listeningHistory.findMany.mockResolvedValue(rows('p1', 'p1', 'p2', 'skipped'));
+    prismaMock.likedTrack.findMany.mockResolvedValue(rows('l1'));
+    prismaMock.skippedSongs.findMany.mockResolvedValue(rows('skipped', 'p1-r0'));
+    prismaMock.dislikedSong.findMany.mockResolvedValue(rows('p2-r0'));
+  });
+
+  it("is song radio around their plays and likes, without what they rejected, just played, or can't read as their language", async () => {
+    saavnMock.getSongSuggestions.mockImplementation(async (seed: string) => [
+      ...radioOf(seed),
+      track({ id: 'p2', title: 'Just played', genre: 'tamil' }),
+      track({ id: `${seed}-hindi`, title: `${seed} hindi`, genre: 'hindi' }),
+    ]);
+
+    const result = await MusicService.getRecommended('user-1');
+
+    expect(saavnMock.getSongSuggestions.mock.calls.map(([seed]) => seed).sort()).toEqual(['l1', 'p1', 'p2']);
+    expect(result).toMatchObject({ basis: 'history', personalized: true });
+    const ids = result.tracks.map((t: any) => t.id);
+    expect(ids).toHaveLength(22); // 3 x 8, minus the skipped and the disliked one
+    for (const id of ['p1-r0', 'p2-r0', 'p2', 'l1-hindi']) expect(ids).not.toContain(id);
+    expect(saavnMock.getTrendingTracks).not.toHaveBeenCalled();
+  });
+
+  it('draws from different songs of theirs on each visit', async () => {
+    prismaMock.listeningHistory.findMany.mockResolvedValue(rows(...Array.from({ length: 40 }, (_, i) => `s${i}`)));
+    saavnMock.getSongSuggestions.mockImplementation(async (seed: string) => radioOf(seed));
+
+    const visits = [];
+    for (let i = 0; i < 5; i++) visits.push((await MusicService.getRecommended('user-1')).tracks.map((t: any) => t.id).sort().join());
+
+    expect(new Set(visits).size).toBeGreaterThan(1);
+  });
+
+  it('falls back to trending in their language when the radio is too thin to fill the row', async () => {
+    saavnMock.getSongSuggestions.mockRejectedValue(new Error('upstream down'));
+    saavnMock.getTrendingTracks.mockResolvedValue([track({ id: 'trending-pick' })]);
+
+    const result = await MusicService.getRecommended('user-1');
+
+    expect(result.basis).toBe('language');
+    expect(result.tracks.map((t: any) => t.id)).toEqual(['trending-pick']);
+  });
+});
+
+describe('MusicService.getTrending — no saved language', () => {
+  it('uses the charts of the languages they listen to, and searches a genre that has none', async () => {
+    prismaMock.likedTrack.findMany.mockResolvedValue([]);
+    prismaMock.genreAffinity.findMany.mockResolvedValue([{ genre: 'tamil' }] as any);
+    saavnMock.getTrendingTracks.mockResolvedValue([track({ id: 'chart-pick' })]);
+    expect((await MusicService.getTrending('user-1')).map((t: any) => t.id)).toEqual(['chart-pick']);
+    expect(saavnMock.getTrendingTracks).toHaveBeenCalledWith(['tamil']);
+
+    prismaMock.genreAffinity.findMany.mockResolvedValue([{ genre: 'rock' }] as any);
+    saavnMock.getTrendingTracks.mockResolvedValue([]);
+    saavnMock.getRecommendationsByGenres.mockResolvedValue([track({ id: 'rock-pick' })]);
+    expect((await MusicService.getTrending('user-1')).map((t: any) => t.id)).toEqual(['rock-pick']);
   });
 });
 
@@ -117,7 +189,7 @@ describe('MusicService.getRecommended — mood check-in', () => {
 
     const result = await MusicService.getRecommended('user-1');
 
-    expect(saavnMock.getRecommendationsByGenres).toHaveBeenCalledWith(['hindi workout', 'tamil workout'], 20);
+    expect(saavnMock.getRecommendationsByGenres).toHaveBeenCalledWith(['hindi workout', 'tamil workout'], 40);
     expect(result).toMatchObject({ basis: 'mood', mood: 'workout', personalized: true });
     expect(result.tracks.map((t: any) => t.id)).toEqual(['gym-pick']);
     expect(prismaMock.genreAffinity.findMany).not.toHaveBeenCalled();

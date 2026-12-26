@@ -409,54 +409,39 @@ export class RecommendationService {
   }
 
   /**
-   * Recommended Artists
+   * Recommended Artists: the singers on songs like the ones they play and like,
+   * minus anyone they already hear, topped up from the charts in their language.
+   * JioSaavn's own "similar artists" list is empty for most artists.
    */
   public static async getRecommendedArtists(userId: string, limit = 10): Promise<any[]> {
     const prefs = await this.getUserPreferences(userId);
-    const followed = await prisma.artistAffinity.findMany({ where: { userId } });
-
-    // favouriteArtists / artistId are real Saavn artist IDs — use them directly,
-    // no need to search by name first.
-    const seedArtistIds = new Set<string>([
-      ...(prefs?.favouriteArtists || []),
-      ...followed.map((f: any) => f.artistId)
+    const [radio, recent, liked] = await Promise.all([
+      MusicService.getPersonalRadio(userId, prefs.favouriteLanguages),
+      MusicService.getRecentlyPlayed(userId, 1, 50),
+      MusicService.getLikedSongs(userId, 1, 50),
     ]);
 
-    const similarArtistsPool: any[] = [];
-    const seen = new Set<string>();
+    const creditedOn = (track: any): any[] => [...(track.artists || []), ...(track.performers || [])];
+    const known = new Set<string>(['unknown-artist', ...prefs.favouriteArtists, ...[...recent, ...liked].flatMap(creditedOn).map((a) => a.id)]);
+    // New singers, those on the most songs first.
+    const newSingers = (tracks: any[]): any[] => {
+      const found = new Map<string, { artist: any; songs: number }>();
+      for (const artist of tracks.flatMap((t) => t.performers || t.artists || [])) {
+        // JioSaavn lists some singers without an id: no page to open.
+        if (!artist.id || !artist.name || known.has(artist.id)) continue;
+        const seen = found.get(artist.id);
+        // The same singer has a photo on some songs and not on others.
+        found.set(artist.id, { artist: seen?.artist.image ? seen.artist : artist, songs: (seen?.songs ?? 0) + 1 });
+      }
+      return [...found.values()].sort((a, b) => b.songs - a.songs).map((f) => f.artist);
+    };
 
-    const topSeedArtists = Array.from(seedArtistIds).slice(0, 3);
-    const relatedPromises = topSeedArtists.map((artistId) => this.saavn.getRelatedArtists(artistId));
-
-    const relatedResults = await Promise.all(relatedPromises);
-    relatedResults.forEach((related: any[]) => {
-      related.forEach((art: any) => {
-        if (art && !seen.has(art.id) && !seedArtistIds.has(art.id)) {
-          seen.add(art.id);
-          similarArtistsPool.push(art);
-        }
-      });
-    });
-
-    if (similarArtistsPool.length === 0) {
-      const langs = prefs?.favouriteLanguages || ['hindi', 'english'];
-      const langPromises = langs.map(async (lang: any) => {
-        return this.saavn.search(`${lang} artists`);
-      });
-      const langResults = await Promise.all(langPromises);
-      langResults.forEach(searchRes => {
-        if (searchRes && searchRes.artists) {
-          searchRes.artists.forEach((art: any) => {
-            if (art && !seen.has(art.id)) {
-              seen.add(art.id);
-              similarArtistsPool.push(art);
-            }
-          });
-        }
-      });
+    const picks = newSingers(radio).slice(0, limit);
+    if (picks.length < limit) {
+      const picked = new Set(picks.map((a) => a.id));
+      picks.push(...newSingers(await MusicService.getTrending(userId)).filter((a) => !picked.has(a.id)));
     }
-
-    return similarArtistsPool.slice(0, limit);
+    return picks.slice(0, limit);
   }
 
   /**

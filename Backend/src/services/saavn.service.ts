@@ -8,6 +8,7 @@ import { dedupeById } from '@utils/dedupe';
 import { env } from '@config/env';
 import { viaSaavnProxy, withoutSimilarBios } from '@utils/saavnProxy';
 import { unescapeHtml } from '@utils/unescapeHtml';
+import { fixMojibake } from '@utils/fixMojibake';
 
 // Route jiosaavn-sdk's requests through the Mumbai relay when configured
 // (see utils/saavnProxy.ts for why). Installed once, before any SDK call.
@@ -141,8 +142,9 @@ export class SaavnService {
     const lyricOnly = (id: string) => roles.get(id)?.has('lyricist') && !roles.get(id)?.has('music');
     const performerIds = singers.length > 0 ? singers : trackArtists.filter((a) => !lyricOnly(a.id)).map((a) => a.id);
     const names = new Map<string, string>((item.artists?.all ?? []).map((a: any) => [a.id, unescapeHtml(a.name)]));
+    const photos = new Map<string, string | undefined>((item.artists?.all ?? []).map((a: any) => [a.id, a.image?.[a.image.length - 1]?.url]));
     const performers = performerIds.length > 0
-      ? performerIds.map((id) => ({ id, name: names.get(id) ?? trackArtists.find((a) => a.id === id)?.name ?? '' }))
+      ? performerIds.map((id) => ({ id, name: names.get(id) ?? trackArtists.find((a) => a.id === id)?.name ?? '', image: photos.get(id) }))
       : trackArtists;
 
     return {
@@ -212,6 +214,15 @@ export class SaavnService {
 
     const name = unescapeHtml(item.name || '');
 
+    // JioSaavn sends a bio as titled sections, for the few artists that have one.
+    const sections: any[] = Array.isArray(item.bio) ? item.bio : [];
+    const bio = sections
+      .map((s) => ({ title: unescapeHtml(s?.title).trim(), text: unescapeHtml(s?.text).trim() }))
+      .filter((s) => s.text)
+      .map((s) => (s.title ? `${s.title}\n${s.text}` : s.text))
+      .join('\n\n')
+      .replace(/\r/g, '');
+
     return {
       id: item.id,
       name,
@@ -219,19 +230,50 @@ export class SaavnService {
       followers: isNaN(followers) ? 0 : followers,
       isVerified: item.isVerified || false,
       genres: item.dominantLanguage ? [item.dominantLanguage] : [],
-      bio: typeof item.bio === 'string' && item.bio ? unescapeHtml(item.bio) : `Official profile of ${name} on Musify.`
+      bio: fixMojibake(bio) || `Official profile of ${name} on Musify.`
     };
   }
 
   // ─── Public API ───────────────────────────────────────────────────────────
 
   public async getTrendingTracks(languages?: string[], artists?: string[]): Promise<any[]> {
-    const cacheKey = `saavn:trending:${(languages || []).sort().join(',')}:${(artists || []).sort().join(',')}`;
+    const cacheKey = `saavn:trending:v2:${(languages || []).sort().join(',')}:${(artists || []).sort().join(',')}`;
     // 6 h window: the shuffled order stays put across visits within a day.
     return withCache(cacheKey, 21600, () => this.getTrendingTracksUncached(languages, artists));
   }
 
+  /**
+   * The songs on each language's chart playlists ("Tamil: India Superhits Top
+   * 50", "Trending Tamil Songs"), which JioSaavn keeps current. A "<lang> hits"
+   * song search holds only about 10-20 different songs, re-uploads aside: too
+   * few for the home screen to look different twice.
+   */
+  private async getChartTracks(languages: string[]): Promise<any[]> {
+    const lists = await allOrThrow(
+      languages.flatMap((lang) =>
+        [`${lang} top 50`, `trending ${lang}`, `latest ${lang}`].map(async (query) => {
+          const found: any = await resilientCall(SAAVN_BREAKER.SEARCH, () => this.searchService.searchPlaylists({ query, page: 0, limit: 10 }));
+          const chart = (found?.results || []).find(hasEnoughSongs);
+          return chart ? (await this.getPlaylist(chart.id))?.tracks ?? [] : [];
+        })
+      ),
+      'JioSaavn charts are currently unavailable.'
+    );
+    const wanted = new Set(languages.map((l) => l.toLowerCase()));
+    return dedupeById(lists.flat().filter((t: any) => wanted.has((t.genre || '').toLowerCase())));
+  }
+
   private async getTrendingTracksUncached(languages?: string[], artists?: string[]): Promise<any[]> {
+    if (languages && languages.length > 0 && (!artists || artists.length === 0)) {
+      try {
+        const chartTracks = await this.getChartTracks(languages.slice(0, 4));
+        // A different 60 of them each cache window.
+        if (chartTracks.length > 0) return chartTracks.sort(() => Math.random() - 0.5).slice(0, 60);
+      } catch (error) {
+        logger.error('Failed to fetch language charts — falling back to keyword search:', error);
+      }
+    }
+
     if ((languages && languages.length > 0) || (artists && artists.length > 0)) {
       const preferredLangsLower = (languages || []).map(l => l.toLowerCase());
       const artistQueries = (artists || []).slice(0, 3);
@@ -289,7 +331,7 @@ export class SaavnService {
       if (charts && charts.length > 0) {
         const firstChart = charts[0];
         const playlist = await resilientCall(SAAVN_BREAKER.CATALOG, () =>
-          this.playlistService.getPlaylistById({ id: firstChart.id, page: 0, limit: 20 })
+          this.playlistService.getPlaylistById({ id: firstChart.id, page: 0, limit: 50 })
         );
         if (playlist && playlist.songs) {
           return dedupeById(playlist.songs.map((s: any) => this.mapTrack(s))).sort(() => Math.random() - 0.5);
