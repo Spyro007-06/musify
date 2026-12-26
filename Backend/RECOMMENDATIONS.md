@@ -24,6 +24,7 @@ single normalized rating per `(user, track)` in `[-1, 1]`:
 
 | Signal | Score |
 |---|---|
+| Play pressed, outcome unknown (no `listenPercentage`) | ignored; the finish or skip arrives as its own row |
 | Completed + replayed | `1.0` |
 | Completed, no replay | `0.8` |
 | Partial listen, ≥50% | `0.45` – `0.6`, scaled by how far they got |
@@ -87,7 +88,7 @@ field). If you add a new content signal, match on ID, not name.
 `src/services/recommendation/engine.ts` : `recomputeAllUserScores()` does
 the heavy lifting — fetches up to 20k recent rows from `ListeningHistory`
 and `SkippedSongs` plus all `LikedTrack`/`DislikedSong` rows, builds the
-rating matrix, picks a candidate pool (the 500 tracks with the most raters
+rating matrix, picks a candidate pool (the 1500 tracks with the most raters
 — `CANDIDATE_POOL_SIZE`), batch-fetches their metadata from Saavn, and for
 every user with at least one rating, blends CF + content into a score,
 writes the top 60 (`TOP_N_PER_USER`) to `RecommendationScores`, and clears
@@ -112,7 +113,9 @@ instead of doing all users in one process.
 
 `RecommendationService.scoreCandidates` (used by
 `getDashboardRecommendations`, `getRecommendedSongs`, `getDiscoverWeekly`)
-now:
+now (candidates include the user's top 50 precomputed picks and the top
+songs of their three strongest artists; `getRecommendedSongs` leaves out
+songs already heard or liked, and alternates with the song radio below):
 1. Reads precomputed scores for the user from `RecommendationScores`
    (cheap, no computation).
 2. Falls back to a live (lighter-weight) content-based score for any
@@ -131,6 +134,13 @@ The diversity/anti-repetition logic (`getDiverseTracksForSection` in
 `getDashboardRecommendations`, and the artist-repetition penalty in
 `generateSmartQueue`) is untouched — it was already doing the right thing at
 the right layer.
+
+### The home row ("More of what you like")
+
+`GET /music/recommended` doesn't use the model. `MusicService.getPersonalRadio`
+draws 6 of the user's songs, weighted by finishes, repeats, likes and recency
+(`RADIO_HALF_LIFE` plays), asks JioSaavn for songs like each, and ranks the
+results by reciprocal rank fusion, so songs several seeds lead to come first.
 
 ## 6. Feedback loop
 
@@ -184,6 +194,6 @@ listening/like activity first.
 | Event → rating curve | `implicitFeedback.ts` | how strongly completion/skip/replay affect the rating |
 | `GENRE_WEIGHT` / `ARTIST_WEIGHT` | `contentBased.ts` | content-based blend between genre and artist match |
 | `collaborativeWeight` fullConfidenceAt | `contentBased.ts` (default 20) | how many ratings before CF fully dominates content |
-| `CANDIDATE_POOL_SIZE` | `engine.ts` (default 500) | how many globally-popular tracks are eligible candidates |
+| `CANDIDATE_POOL_SIZE` | `engine.ts` (default 1500) | how many globally-popular tracks are eligible candidates |
 | `TOP_N_PER_USER` | `engine.ts` (default 60) | how many scores get persisted per user |
 | `RECOMMENDATION_CRON_SCHEDULE` | env var | how often the model refreshes |

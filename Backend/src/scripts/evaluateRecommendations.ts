@@ -14,7 +14,7 @@
  */
 import { prisma } from '@config/database';
 import { disconnectDatabase } from '@config/database';
-import { buildRatingMatrix } from '@services/recommendation/engine';
+import { buildRatingMatrix, CANDIDATE_POOL_SIZE } from '@services/recommendation/engine';
 import { diversifyByArtist } from '@services/recommendation/diversify';
 import { buildItemRaters, recommendForUser, type ItemRaters, type RatingMatrix } from '@services/recommendation/collaborativeFiltering';
 
@@ -29,7 +29,6 @@ const MIN_RATINGS = getArg('minRatings', 6);
 const MAX_PER_ARTIST = getArg('maxPerArtist', 2); // same cap the cron applies; 0 = off
 const HOLDOUT_FRACTION = 0.2;
 const POSITIVE_THRESHOLD = 0.3;
-const CANDIDATE_POOL_SIZE = 500;
 
 function cloneMatrixWithoutTracks(matrix: RatingMatrix, userId: string, heldOutTrackIds: string[]): RatingMatrix {
   const clone: RatingMatrix = new Map(matrix); // shares inner maps by reference

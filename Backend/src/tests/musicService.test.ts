@@ -103,6 +103,42 @@ describe('MusicService.getRecommended — from what the user plays', () => {
     expect(new Set(visits).size).toBeGreaterThan(1);
   });
 
+  it('puts a song that several of their songs lead to first', async () => {
+    saavnMock.getSongSuggestions.mockImplementation(async (seed: string) => [
+      ...radioOf(seed),
+      ...(seed === 'l1' ? [] : [track({ id: 'shared', title: 'Shared', genre: 'tamil', artists: [{ id: 'shared-a', name: 'Shared' }] })]),
+    ]);
+
+    expect((await MusicService.getRecommended('user-1')).tracks[0].id).toBe('shared');
+  });
+
+  it('still draws from a song they skipped once but finish more often', async () => {
+    prismaMock.listeningHistory.findMany.mockResolvedValue(
+      ['fav', 'fav', 'meh'].map((trackId) => ({ trackId, completedSong: true })) as any
+    );
+    prismaMock.likedTrack.findMany.mockResolvedValue([]);
+    prismaMock.skippedSongs.findMany.mockResolvedValue(rows('fav', 'meh'));
+    saavnMock.getSongSuggestions.mockResolvedValue([]);
+    saavnMock.getTrendingTracks.mockResolvedValue([]);
+
+    await MusicService.getRecommended('user-1');
+
+    expect(saavnMock.getSongSuggestions.mock.calls.map(([seed]) => seed)).toEqual(['fav']);
+  });
+
+  it('draws the songs they finish lately over ones they only started long ago', async () => {
+    const history = Array.from({ length: 200 }, (_, i) => ({ trackId: i < 60 ? `fav${i % 6}` : `old${i}`, completedSong: i < 60 }));
+    prismaMock.listeningHistory.findMany.mockResolvedValue(history as any);
+    prismaMock.likedTrack.findMany.mockResolvedValue([]);
+    saavnMock.getSongSuggestions.mockImplementation(async (seed: string) => radioOf(seed));
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+
+    await MusicService.getRecommended('user-1');
+    random.mockRestore();
+
+    expect(saavnMock.getSongSuggestions.mock.calls.map(([seed]) => seed).sort()).toEqual(['fav0', 'fav1', 'fav2', 'fav3', 'fav4', 'fav5']);
+  });
+
   it('falls back to trending in their language when the radio is too thin to fill the row', async () => {
     saavnMock.getSongSuggestions.mockRejectedValue(new Error('upstream down'));
     saavnMock.getTrendingTracks.mockResolvedValue([track({ id: 'trending-pick' })]);

@@ -13,9 +13,11 @@ import { MOOD_SEARCH_TERMS, type Mood } from '@constants/moods';
 const AUTOPLAY_BATCH = 15;
 const AUTOPLAY_MIN_BATCH = 5;
 
-// "More of what you like": how many of the user's songs seed each draw, and
-// how many picks it takes to fill the home screen's row of 12.
+// "More of what you like": how many of the user's songs seed each draw, how
+// many plays back a play counts half, and how many picks it takes to fill the
+// home screen's row of 12.
 const RADIO_SEEDS = 6;
+const RADIO_HALF_LIFE = 50;
 const RADIO_SIZE = 40;
 const RADIO_MIN = 12;
 
@@ -116,30 +118,48 @@ export class MusicService {
   /**
    * Song radio around what the user has been playing and liking. Different
    * songs of theirs are drawn as seeds on every call, so each visit explores
-   * another corner of their taste. Leaves out what they skipped or disliked,
-   * and what they just played or liked: those have their own rows.
+   * another corner of their taste; songs they finish, repeat, like or played
+   * lately are drawn more often. Best first: a song several seeds lead to
+   * beats one that only a single seed does. Leaves out what they disliked or
+   * skipped (a skipped song they finish more often still seeds), and what they just played or liked: those have their own rows.
    */
   public static async getPersonalRadio(userId: string, languages: string[]): Promise<any[]> {
     try {
       const [history, likes, skipped, disliked] = await Promise.all([
-        prisma.listeningHistory.findMany({ where: { userId }, orderBy: { timestamp: 'desc' }, take: 200, select: { trackId: true } }),
+        prisma.listeningHistory.findMany({ where: { userId }, orderBy: { timestamp: 'desc' }, take: 200, select: { trackId: true, completedSong: true } }),
         prisma.likedTrack.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 50, select: { trackId: true } }),
         prisma.skippedSongs.findMany({ where: { userId }, select: { trackId: true } }),
         prisma.dislikedSong.findMany({ where: { userId }, select: { trackId: true } }),
       ]);
-      const rejected = new Set([...skipped, ...disliked].map((r) => r.trackId));
+      // Finishes minus skips: one skip doesn't undo a favourite.
+      const balance = new Map<string, number>();
+      for (const h of history) if (h.completedSong) balance.set(h.trackId, (balance.get(h.trackId) ?? 0) + 1);
+      for (const s of skipped) balance.set(s.trackId, (balance.get(s.trackId) ?? 0) - 1);
+      const rejected = new Set([...skipped.filter((s) => balance.get(s.trackId)! <= 0), ...disliked].map((r) => r.trackId));
       const played = history.map((h) => h.trackId);
       const liked = likes.map((l) => l.trackId);
-      const seeds = [...new Set([...played.filter((id) => !rejected.has(id)), ...liked])]
-        .sort(() => Math.random() - 0.5)
-        .slice(0, RADIO_SEEDS);
+      const weights = new Map<string, number>(liked.map((id) => [id, 2]));
+      history.forEach((h, playsAgo) => {
+        if (rejected.has(h.trackId) && !weights.has(h.trackId)) return;
+        const weight = (h.completedSong ? 2 : 1) * 0.5 ** (playsAgo / RADIO_HALF_LIFE);
+        weights.set(h.trackId, (weights.get(h.trackId) ?? 0) + weight);
+      });
+      // Weighted draw without repeats (Efraimidis-Spirakis): the highest random^(1/weight) win.
+      const seeds = [...weights]
+        .map(([id, weight]) => ({ id, draw: Math.random() ** (1 / weight) }))
+        .sort((a, b) => b.draw - a.draw)
+        .slice(0, RADIO_SEEDS)
+        .map((s) => s.id);
 
       const lists = await Promise.all(seeds.map((id) => this.saavn.getSongSuggestions(id).catch(() => [])));
+      // Reciprocal rank fusion: being on two lists outweighs any place on one.
+      const scores = new Map<string, number>();
+      lists.forEach((list) => list.forEach((t: any, place: number) => scores.set(t.id, (scores.get(t.id) ?? 0) + 1 / (60 + place))));
       const known = new Set([...played, ...liked, ...rejected]);
       const wanted = new Set(languages.map((l) => l.toLowerCase()));
-      const picks = dedupeById(lists.flat()).filter(
-        (t: any) => !known.has(t.id) && (wanted.size === 0 || wanted.has((t.genre || '').toLowerCase()))
-      );
+      const picks = dedupeById(lists.flat())
+        .filter((t: any) => !known.has(t.id) && (wanted.size === 0 || wanted.has((t.genre || '').toLowerCase())))
+        .sort((a: any, b: any) => scores.get(b.id)! - scores.get(a.id)!);
       return diversifyByArtist(picks, (t: any) => t.artists?.[0]?.id).slice(0, RADIO_SIZE);
     } catch (error) {
       logger.error('Failed to build the personal radio — falling back to the other signals:', error);

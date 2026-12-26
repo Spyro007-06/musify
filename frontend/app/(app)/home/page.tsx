@@ -120,7 +120,11 @@ function HomeFeed({ dealt }: { dealt: boolean }) {
   // A different slice of each pool every app open. Cards play the shuffled
   // list, so what comes next is what's shown next.
   const trendingTracks = React.useMemo(() => sessionShuffle(trending.data || []), [trending.data]);
-  const recommendedTracks = React.useMemo(() => sessionShuffle(recommended.data || []), [recommended.data]);
+  // Song radio ('history') comes ranked, and drawn afresh by the server on every fetch: keep its order.
+  const recommendedTracks = React.useMemo(
+    () => (recommended.personalizedBasis === 'history' ? recommended.data || [] : sessionShuffle(recommended.data || [])),
+    [recommended.data, recommended.personalizedBasis]
+  );
 
   const recent = React.useMemo(() => recentTracks || [], [recentTracks]);
   const recentAlbums = React.useMemo(() => albumsFromTracks(recent), [recent]);
