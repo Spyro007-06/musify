@@ -19,6 +19,7 @@ class Player extends ChangeNotifier {
     this.engine, {
     this.saved = _notSaved,
     this.online = _songServerAnswers,
+    this.bitrate = _best,
     this.waits = const [1, 2, 4, 8, 15, 30, 30, 60, 60, 60],
   }) {
     engine
@@ -30,7 +31,6 @@ class Player extends ChangeNotifier {
     queue.restore(store.read('player'));
     final spot = store.read('position');
     if (current != null && spot['id'] == current!.id) position.value = Duration(milliseconds: spot['ms'] as int? ?? 0);
-    _crossfade = Duration(seconds: store.read('settings')['crossfade'] as int? ?? 0);
   }
 
   final Api api;
@@ -40,6 +40,9 @@ class Player extends ChangeNotifier {
   /// Where a downloaded song is on this phone.
   final Uri? Function(String id) saved;
   final Future<bool> Function(Uri? url) online;
+
+  /// The kbps that the phone's connection is good for.
+  final Future<int> Function() bitrate;
 
   /// Seconds between tries while the connection is gone.
   final List<int> waits;
@@ -63,13 +66,45 @@ class Player extends ChangeNotifier {
   Duration get duration => (_loaded ? engine.duration : null) ?? current?.duration ?? Duration.zero;
   bool get waiting => playing && (_loading || _interrupted || engine.buffering);
 
-  /// How long the end of a song overlaps the next one.
-  Duration get crossfade => _crossfade;
-  Duration _crossfade = Duration.zero;
-  set crossfade(Duration value) {
-    _crossfade = value;
-    unawaited(store.write('settings', {'crossfade': value.inSeconds}));
+  late final Json _settings = store.read('settings');
+  void _choose(String setting, int value) {
+    _settings[setting] = value;
+    unawaited(store.write('settings', _settings));
     notifyListeners();
+  }
+
+  /// How long the end of a song overlaps the next one.
+  Duration get crossfade => Duration(seconds: _settings['crossfade'] as int? ?? 0);
+  set crossfade(Duration value) => _choose('crossfade', value.inSeconds);
+
+  /// In kbps, for songs that start from now on. Zero leaves it to the connection.
+  int get quality => _settings['quality'] as int? ?? 0;
+  set quality(int value) {
+    _choose('quality', value);
+    engine.dropNext();
+    _nextId = null;
+  }
+
+  /// When the music stops by itself: at a time, or with the end of a song.
+  DateTime? get sleepAt => _sleepAt;
+  DateTime? _sleepAt;
+  bool get sleepAtEnd => _sleepAtEnd;
+  bool _sleepAtEnd = false;
+  Timer? _sleep;
+
+  /// Without a time and without [atEnd] it's off.
+  void sleep({Duration? after, bool atEnd = false}) {
+    _sleep?.cancel();
+    _sleep = after == null ? null : Timer(after, _fallAsleep);
+    _sleepAt = after == null ? null : DateTime.now().add(after);
+    _sleepAtEnd = atEnd;
+    if (atEnd) _dropHandover();
+    _changed();
+  }
+
+  void _fallAsleep() {
+    sleep();
+    pause();
   }
 
   /// Goes up with every song that starts, so whatever was still loading before knows it's too late.
@@ -152,6 +187,11 @@ class Player extends ChangeNotifier {
   /// [ended]: it played to its end, rather than being skipped. [fade]: see [Engine.load].
   Future<void> next({bool ended = false, Duration? fade}) async {
     if (current == null) return;
+    if (ended && sleepAtEnd) {
+      _report(ended: true);
+      _fallAsleep();
+      return seek(Duration.zero);
+    }
     if (queue.repeat == RepeatMode.one) {
       if (ended) _report(ended: true);
       await seek(Duration.zero);
@@ -173,8 +213,9 @@ class Player extends ChangeNotifier {
     await _start(ended: ended, fade: fade);
   }
 
-  Future<void> previous() async {
-    if (position.value > const Duration(seconds: 3) || !queue.back()) return seek(Duration.zero);
+  /// The song before. With [restart], a song that has been on for a moment starts over instead.
+  Future<void> previous({bool restart = true}) async {
+    if (restart && position.value > const Duration(seconds: 3) || !queue.back()) return seek(Duration.zero);
     await _start();
   }
 
@@ -191,6 +232,7 @@ class Player extends ChangeNotifier {
   /// Forgets everything, on logout.
   Future<void> clear() {
     final stopped = stop();
+    sleep();
     queue.restore({});
     position.value = Duration.zero;
     error = null;
@@ -229,6 +271,7 @@ class Player extends ChangeNotifier {
     _savePosition();
     _changed();
     if (!await _claim(turn)) return;
+    await _fitQuality();
 
     var failed = 0, waited = 0;
     while (!_loaded) {
@@ -270,6 +313,8 @@ class Player extends ChangeNotifier {
     api.report('GET', '/music/tracks/${track.id}/stream');
     _topUpIfLow();
   }
+
+  Future<void> _fitQuality() async => engine.quality = quality > 0 ? quality : await bitrate();
 
   /// Saved on this phone, or else where it streams from.
   Future<Uri> _address(Track track, {bool fresh = false}) async {
@@ -344,8 +389,10 @@ class Player extends ChangeNotifier {
     if (step > Duration.zero && step <= const Duration(seconds: 5)) _heard += step;
     position.value = now;
     if (++_ticks % 20 == 0) _savePosition();
+    // Android can hold a timer back.
+    if (sleepAt != null && !DateTime.now().isBefore(sleepAt!)) return _fallAsleep();
 
-    if (queue.repeat == RepeatMode.one || duration == Duration.zero || _handover != null) return;
+    if (queue.repeat == RepeatMode.one || sleepAtEnd || duration == Duration.zero || _handover != null) return;
     final left = duration - now;
     final blend = duration > crossfade * 3 ? crossfade : Duration.zero;
     final early = Duration(seconds: max(30, blend.inSeconds + 5));
@@ -369,6 +416,7 @@ class Player extends ChangeNotifier {
     if (track == null || track.id == _nextId || _ticks < _prepareAgain) return;
     _nextId = track.id;
     try {
+      await _fitQuality();
       final url = await _address(track);
       if (_nextId != track.id || await engine.prepare(url)) return;
     } on Exception {
@@ -447,6 +495,7 @@ class Player extends ChangeNotifier {
 }
 
 Uri? _notSaved(String id) => null;
+Future<int> _best() async => 320;
 
 /// Whether the song server answers at all. If it does, the song is the problem, not the connection.
 Future<bool> _songServerAnswers(Uri? url) async {

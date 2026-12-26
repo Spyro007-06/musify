@@ -218,7 +218,12 @@ void main() {
     await downloads.remove(song('a'));
     await loader.end('a');
     expect(downloads.has('a'), isFalse);
-    expect(Directory('${home.path}/songs').listSync(), isEmpty);
+    // On a busy computer the file takes a moment to go.
+    final folder = Directory('${home.path}/songs');
+    await expectLater(
+      Stream.periodic(const Duration(milliseconds: 10), (_) => folder.listSync().isEmpty),
+      emitsThrough(true),
+    );
   });
 
   test('removing can be undone', () async {

@@ -69,6 +69,9 @@ final likedSongs = StreamProvider.autoDispose<List<Track>>((ref) async* {
 
 const recentSongs = '/music/recently-played?page=1&limit=50';
 
+/// Songs picked for you, and why these.
+const recommended = '/music/recommended';
+
 /// Whether the website offers another version than this one: Android doesn't update apps from a website by itself.
 /// shortcut: any other version counts as newer, compare the numbers if the website ever goes back to an older one
 final updateReady = FutureProvider.autoDispose((ref) async {
@@ -189,7 +192,7 @@ void wire() {
       router.refresh();
     }
     lastSearch = '';
-    _forgetAnswers();
+    forgetAnswers();
   });
 
   api.reached.addListener(() {
@@ -202,7 +205,7 @@ void wire() {
   _lifecycle = AppLifecycleListener(
     onHide: () => hidden = DateTime.now(),
     onShow: () {
-      if (DateTime.now().difference(hidden) > const Duration(minutes: 30)) _forgetAnswers();
+      if (DateTime.now().difference(hidden) > const Duration(minutes: 30)) forgetAnswers();
     },
     // Back from the settings, where the connection may have been switched on.
     onResume: () {
@@ -218,7 +221,8 @@ int _deal = Random().nextInt(1 << 32);
 List<T> dealt<T>(List<T> items, String? Function(T item) id) =>
     [...items]..sort((a, b) => Object.hash(_deal, id(a)).compareTo(Object.hash(_deal, id(b))));
 
-void _forgetAnswers() {
+/// After a login, a change of language or a long break: everything is asked for again.
+void forgetAnswers() {
   _deal = Random().nextInt(1 << 32);
   likes.clear();
   container
@@ -320,9 +324,10 @@ Future<T?> showSheet<T>(BuildContext context, List<Widget> children) => showModa
   backgroundColor: neutral900,
   barrierColor: Colors.black54,
   shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-  builder: (_) => SafeArea(
+  builder: (sheet) => SafeArea(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      // Above the keyboard, when there is something to type.
+      padding: EdgeInsets.fromLTRB(0, 12, 0, 12 + MediaQuery.viewInsetsOf(sheet).bottom),
       child: Column(mainAxisSize: MainAxisSize.min, children: children),
     ),
   ),

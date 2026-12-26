@@ -37,7 +37,11 @@ class FakeEngine implements Engine {
   @override
   bool buffering = false, complete = true;
   @override
+  int quality = 320;
+  @override
   bool get nextReady => prepared != null;
+  @override
+  void dropNext() => prepared = null;
 
   @override
   void Function() onChange = () {}, onEnd = () {}, onBreak = () {}, onStop = () {};
@@ -180,6 +184,43 @@ void main() {
     await pass(t, 94.25);
     expect(engine.log, ['a', 'ready b', 'b fade 6']);
     expect(open().crossfade, sec(6), reason: 'remembered');
+  });
+
+  check('the quality you choose counts from the next song. Without one, the connection decides', (t) async {
+    player = Player(api, store, engine, online: (_) async => true, bitrate: () async => 160);
+    player.playFrom('Album', song('a'), songs('abcde'));
+    await pass(t, 75);
+    expect((player.quality, engine.quality, engine.prepared), (0, 160, 'b'));
+    player.quality = 96;
+    expect(engine.prepared, null, reason: 'it was loaded in the wrong size');
+    await pass(t, 30);
+    expect((player.current?.id, engine.quality, open().quality), ('b', 96, 96));
+  });
+
+  check('the sleep timer stops the music after some minutes, or with the end of the song', (t) async {
+    player.playFrom('Album', song('a'), songs('abcde'));
+    player.sleep(after: sec(30));
+    await pass(t, 29);
+    expect((player.playing, player.sleepAt == null), (true, false));
+    await pass(t, 2);
+    expect((player.playing, player.sleepAt, player.current?.id), (false, null, 'a'));
+
+    player
+      ..crossfade = sec(6)
+      ..sleep(atEnd: true);
+    unawaited(player.play());
+    await pass(t, 80);
+    expect((player.playing, engine.sounding, player.sleepAtEnd), (false, false, false));
+    expect((player.current?.id, player.position.value, engine.prepared), ('a', Duration.zero, null));
+    expect(api.reports.last, '/user/history a 100');
+    unawaited(player.play());
+    await pass(t, 105);
+    expect(player.current?.id, 'b', reason: 'the timer is for once');
+
+    player.sleep(after: sec(30));
+    player.sleep();
+    await pass(t, 40);
+    expect(player.playing, true, reason: 'turned off');
   });
 
   check('a skipped song is reported with what was heard of it, not with jumps', (t) async {

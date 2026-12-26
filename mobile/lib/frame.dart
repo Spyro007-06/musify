@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'app.dart';
 import 'downloads.dart';
 import 'models.dart';
+import 'screens/settings.dart';
 import 'theme.dart';
 import 'widgets/basics.dart';
 import 'widgets/media.dart';
+import 'widgets/swipe.dart';
 
 /// What stays while the page in the middle changes: the brand and your account on top, the player and the tabs below.
 class Frame extends StatelessWidget {
@@ -138,9 +140,10 @@ class _TopBar extends StatelessWidget {
               const Expanded(
                 child: Align(alignment: Alignment.centerLeft, child: Brand()),
               ),
-              if (user case final user?)
-                _Avatar(user)
-              else ...[
+              if (user case final user?) ...[
+                IconTap(LucideIcons.languages, label: 'Languages', onTap: () => chooseLanguages(context)),
+                _Avatar(user),
+              ] else ...[
                 Tap(
                   onTap: askToLogIn,
                   child: Padding(
@@ -200,6 +203,12 @@ class _Avatar extends StatelessWidget {
           ),
         ),
         const Divider(height: 1, color: neutral800),
+        SheetRow(
+          const Icon(LucideIcons.chartColumn, size: 20, color: neutral400),
+          'Your Stats',
+          () => open('/library/stats'),
+        ),
+        SheetRow(const Icon(LucideIcons.settings, size: 20, color: neutral400), 'Settings', () => open('/settings')),
         SheetRow(const Icon(LucideIcons.logOut, size: 20, color: danger400), 'Log out', () async {
           await api.logout();
           router.go('/login');
@@ -255,6 +264,7 @@ class _Tabs extends StatelessWidget {
   static const _tabs = [
     ('/home', 'Home', LucideIcons.house),
     ('/search', 'Search', LucideIcons.search),
+    ('/ai/playlist', 'AI Playlist', LucideIcons.wandSparkles),
     ('/library', 'Library', LucideIcons.library),
   ];
 
@@ -285,6 +295,7 @@ class _Tabs extends StatelessWidget {
                       Icon(icon, size: 18, color: path.startsWith(to) ? brand300 : neutral400),
                       Text(
                         label,
+                        textAlign: TextAlign.center,
                         style: text(
                           12,
                           weight: path.startsWith(to) ? FontWeight.w600 : FontWeight.w400,
@@ -334,19 +345,32 @@ class MiniPlayer extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Tap(
-                    label: 'Open player. ${track.title}, ${track.artistNames}',
-                    onTap: () => open('/player'),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 56),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
-                        child: Row(
-                          spacing: 12,
-                          children: [
-                            Cover(track.artwork, size: 40, icon: LucideIcons.disc3),
-                            Expanded(child: SongTitle(track, size: 13.5, note: player.error)),
-                          ],
+                  // Up for the whole player, sideways for another song.
+                  child: GestureDetector(
+                    onVerticalDragEnd: (drag) {
+                      if (drag.velocity.pixelsPerSecond.dy < -300) open('/player');
+                    },
+                    excludeFromSemantics: true,
+                    child: ClipRect(
+                      child: Swipe(
+                        onLeft: player.next,
+                        onRight: () => player.previous(restart: false),
+                        child: Tap(
+                          label: 'Open player. ${track.title}, ${track.artistNames}',
+                          onTap: () => open('/player'),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 56),
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                              child: Row(
+                                spacing: 12,
+                                children: [
+                                  Cover(track.artwork, size: 40, icon: LucideIcons.disc3),
+                                  Expanded(child: SongTitle(track, size: 13.5, note: player.error)),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),

@@ -85,6 +85,9 @@ extension type Playlist(Json json) {
   bool get isSoundtrack => id.startsWith('movie-') || owner == 'Movie Soundtrack';
 }
 
+/// Where a playlist is, in the app and on the backend.
+String playlistPath(String id) => '/playlists/${Uri.encodeComponent(id)}';
+
 extension type User(Json json) {
   String get id => '${json['id']}';
   String? get email => _text(json['email']);
@@ -111,6 +114,16 @@ String formatNumber(num n) {
   }
   return '$n';
 }
+
+/// 12,900
+String withCommas(num n) => '$n'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',');
+
+String capitalized(String word) => word.isEmpty ? word : '${word[0].toUpperCase()}${word.substring(1)}';
+
+const months = [
+  'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', //
+  'December',
+];
 
 String pluralize(int count, String singular) => '$count $singular${count == 1 ? '' : 's'}';
 

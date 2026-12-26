@@ -247,7 +247,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
             spacing: 12,
             children: [
               for (final (label, value) in [
-                ('Followers', '${artist.followers}'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',')),
+                ('Followers', withCommas(artist.followers)),
                 ('Primary Genre', artist.genres.firstOrNull ?? 'Music'),
               ])
                 Expanded(

@@ -8,6 +8,7 @@ import '../theme.dart';
 import '../widgets/basics.dart';
 import '../widgets/head.dart';
 import '../widgets/media.dart';
+import '../widgets/playlists.dart';
 
 const _violet = [accent500, Color(0xff4f46e5)];
 const _teal = [brand500, Color(0xff0d9488)];
@@ -84,6 +85,14 @@ class LibraryScreen extends ConsumerWidget {
                   tint: brand950,
                   path: '/library/downloads',
                 ),
+                const _Tile(
+                  'Your Stats',
+                  'Your month in music',
+                  icon: LucideIcons.chartColumn,
+                  colors: [accent300, accent600],
+                  tint: accent950,
+                  path: '/library/stats',
+                ),
               ],
             ),
           ),
@@ -134,7 +143,10 @@ class LibraryScreen extends ConsumerWidget {
                 bones: const CardBones(),
                 retry: () => ref.invalidate(remote('/playlists')),
                 builder: (_) => playlists!.isEmpty
-                    ? const Blank("You don't have any playlists yet.")
+                    ? Blank(
+                        "You don't have any playlists yet.",
+                        action: Pill('Create Playlist', icon: LucideIcons.plus, onTap: () => showPlaylistForm(context)),
+                      )
                     : Shelf(children: [for (final p in playlists.take(6)) MediaCard.playlist(p)]),
               ),
             ),
@@ -374,6 +386,23 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       onRefresh: () => ref.refresh(remote('/playlists').future),
       slivers: [
         box(const PageTitle('Your Playlists', subtitle: 'Playlists you made, and albums from your listening.')),
+        box(
+          top: 16,
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              Pill('Create Playlist', icon: LucideIcons.plus, onTap: () => showPlaylistForm(context)),
+              GhostPill(
+                'Import from a link',
+                icon: LucideIcons.link,
+                size: 14,
+                height: 44,
+                onTap: () => showImport(context),
+              ),
+            ],
+          ),
+        ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
         if (playlists.isEmpty)
           box(
@@ -389,7 +418,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                     'Create custom playlists to organize and curate your favorite music into personal collections.',
                     title: 'No playlists created yet',
                     icon: LucideIcons.listMusic,
-                    action: Pill('Explore Music', fill: Colors.white, onTap: () => router.go('/search')),
+                    action: Pill('Explore Music', fill: Colors.white, onTap: () => open('/discover')),
                   ),
           ),
         if (own.isNotEmpty) ...[

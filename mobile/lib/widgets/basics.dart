@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart';
 import '../app.dart';
 import '../models.dart';
 import '../theme.dart';
@@ -311,6 +312,150 @@ class _PulseState extends State<Pulse> with SingleTickerProviderStateMixin {
     label: 'Loading',
     excludeSemantics: true,
     child: FadeTransition(opacity: _beat, child: widget.child),
+  );
+}
+
+/// A sentence in a coloured box: what went wrong, or what to know.
+class Notice extends StatelessWidget {
+  const Notice(this.message, {super.key, this.color = danger400});
+  final String message;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: .1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: .2)),
+      ),
+      child: Text(message, style: text(14, color: Color.lerp(color, Colors.white, .4)!)),
+    ),
+  );
+}
+
+/// Something that is sent off: busy meanwhile, and then done or with an [error] to show.
+mixin Sending<W extends StatefulWidget> on State<W> {
+  bool busy = false;
+  String? error;
+
+  Future<void> send(Future<void> Function() work) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await work();
+    } catch (e) {
+      final why = e is ApiError ? e.message : 'Something went wrong. Please try again.';
+      // When its sheet was closed meanwhile, the message has to show by itself.
+      mounted ? error = why : toast(why, kind: Tone.error);
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+}
+
+/// A text field with its name above it.
+class Field extends StatelessWidget {
+  const Field(
+    this.label,
+    this.value, {
+    super.key,
+    this.placeholder,
+    this.note,
+    this.lines = 1,
+    this.max,
+    this.enabled = true,
+    this.focus = false,
+    this.keyboard,
+    this.onDone,
+  });
+
+  final String label;
+  final TextEditingController value;
+  final String? placeholder, note;
+  final int lines;
+
+  /// The most characters that the backend takes.
+  final int? max;
+  final bool enabled, focus;
+  final TextInputType? keyboard;
+  final VoidCallback? onDone;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      ExcludeSemantics(
+        child: Text(
+          label,
+          style: text(14, weight: FontWeight.w500, color: neutral400),
+        ),
+      ),
+      const SizedBox(height: 4),
+      Semantics(
+        label: label,
+        child: TextField(
+          controller: value,
+          enabled: enabled,
+          autofocus: focus,
+          minLines: lines,
+          maxLines: lines,
+          maxLength: max,
+          keyboardType: keyboard ?? (lines > 1 ? TextInputType.multiline : TextInputType.text),
+          textCapitalization: keyboard == null ? TextCapitalization.sentences : TextCapitalization.none,
+          textInputAction: lines > 1 ? null : TextInputAction.done,
+          onSubmitted: onDone == null ? null : (_) => onDone!(),
+          style: text(14),
+          decoration: InputDecoration(hintText: placeholder, counterText: ''),
+        ),
+      ),
+      if (note != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(note!, style: text(12, color: neutral400)),
+        ),
+    ],
+  );
+}
+
+/// A word to choose, among others.
+class Choice extends StatelessWidget {
+  const Choice(this.word, {super.key, required this.chosen, required this.onTap, this.colors});
+  final String word;
+  final bool chosen;
+  final VoidCallback? onTap;
+
+  /// Its own colours once it's chosen.
+  final List<Color>? colors;
+
+  @override
+  Widget build(BuildContext context) => Tap(
+    label: word,
+    selected: chosen,
+    onTap: onTap,
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+      decoration: BoxDecoration(
+        color: chosen ? brand500 : const Color(0x12ffffff),
+        gradient: chosen && colors != null ? LinearGradient(colors: colors!) : null,
+        borderRadius: BorderRadius.circular(99),
+      ),
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          word,
+          style: text(14, weight: FontWeight.w600, color: chosen && colors == null ? Colors.black : Colors.white),
+        ),
+      ),
+    ),
   );
 }
 

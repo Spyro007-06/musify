@@ -9,6 +9,9 @@ import 'models.dart';
 /// The website's address in front of the backend. For tests: --dart-define=API=http://10.0.2.2:8787/api
 const apiAddress = String.fromEnvironment('API', defaultValue: 'https://musify-adv.vercel.app/api');
 
+/// For links that others can open.
+final website = Uri.parse(apiAddress).origin;
+
 /// This app's version, as in pubspec.yaml.
 const version = '0.2.1';
 
@@ -62,6 +65,7 @@ class Api extends ChangeNotifier {
   Future<dynamic> get(String path, [Map<String, String>? query]) async =>
       (await _request('GET', path, query: query))['data'];
   Future<dynamic> post(String path, [Json? body]) async => (await _request('POST', path, body: body))['data'];
+  Future<dynamic> put(String path, [Json? body]) async => (await _request('PUT', path, body: body))['data'];
   Future<dynamic> delete(String path) async => (await _request('DELETE', path))['data'];
 
   /// What you listened to, for the recommendations. Never worth an error, and guests have no history.
@@ -131,6 +135,14 @@ class Api extends ChangeNotifier {
       // Without a connection the login is still forgotten here.
     }
     await _close();
+  }
+
+  /// After you changed your profile.
+  Future<void> updateUser(Json changes) async {
+    if (user == null) return;
+    user = User({...user!.json, ...changes});
+    await _save();
+    notifyListeners();
   }
 
   Future<void> _open(Object? data) async {
@@ -231,7 +243,13 @@ class Api extends ChangeNotifier {
     final url = Uri.parse('$address$path').replace(queryParameters: query);
     final cookies = _cookies;
     // What would count twice if the backend got it after all isn't sent again.
-    final once = path == '/auth/signup' || path.startsWith('/user/');
+    final once =
+        method == 'POST' &&
+        (path == '/auth/signup' ||
+            path == '/playlists' ||
+            path.contains('/import/') ||
+            path.startsWith('/ai/') ||
+            path.startsWith('/user/'));
     for (var attempt = 0; ; attempt++) {
       final int status;
       final String text;

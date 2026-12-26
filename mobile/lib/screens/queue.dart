@@ -7,6 +7,9 @@ import '../play_queue.dart';
 import '../theme.dart';
 import '../widgets/basics.dart';
 import '../widgets/media.dart';
+import '../widgets/swipe.dart';
+import 'player.dart';
+import 'settings.dart';
 
 /// What comes next. Nothing you do here interrupts the song that plays.
 class QueueScreen extends StatefulWidget {
@@ -29,67 +32,69 @@ class _QueueScreenState extends State<QueueScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: neutral950,
-    body: SafeArea(
-      child: ListenableBuilder(
-        listenable: player,
-        builder: (context, _) {
-          final queue = player.queue;
-          final next = queue.upcoming;
-          final empty = queue.queued.isEmpty && next.isEmpty;
-          if (empty) _editing = false;
-          // The next song started meanwhile, and every place moved up by one.
-          final place = (queue.index, queue.queued.length, queue.current?.id);
-          if (place != _place) _chosen.clear();
-          _place = place;
-          // The list's own songs first, then the similar ones that were added behind it.
-          final similar = next.indexWhere((t) => queue.recommended.contains(t.id));
-          return Column(
-            children: [
-              _header(empty: empty),
-              const Divider(height: 1, color: neutral800),
-              Expanded(
-                child: CustomScrollView(
-                  slivers: [
-                    if (queue.current case final track?) ...[
-                      _title('Now playing'),
-                      SliverToBoxAdapter(child: _Now(track)),
-                    ],
-                    if (empty)
-                      const SliverPadding(
-                        padding: EdgeInsets.all(16),
-                        sliver: SliverToBoxAdapter(
-                          child: Blank(
-                            'Use “Add to queue” on any song to line it up here',
-                            title: 'Nothing up next',
-                            icon: LucideIcons.listMusic,
+  Widget build(BuildContext context) => PullDown(
+    child: Scaffold(
+      backgroundColor: neutral950,
+      body: SafeArea(
+        child: ListenableBuilder(
+          listenable: player,
+          builder: (context, _) {
+            final queue = player.queue;
+            final next = queue.upcoming;
+            final empty = queue.queued.isEmpty && next.isEmpty;
+            if (empty) _editing = false;
+            // The next song started meanwhile, and every place moved up by one.
+            final place = (queue.index, queue.queued.length, queue.current?.id);
+            if (place != _place) _chosen.clear();
+            _place = place;
+            // The list's own songs first, then the similar ones that were added behind it.
+            final similar = next.indexWhere((t) => queue.recommended.contains(t.id));
+            return Column(
+              children: [
+                _header(empty: empty),
+                const Divider(height: 1, color: neutral800),
+                Expanded(
+                  child: CustomScrollView(
+                    slivers: [
+                      if (queue.current case final track?) ...[
+                        _title('Now playing'),
+                        SliverToBoxAdapter(child: _Now(track)),
+                      ],
+                      if (empty)
+                        const SliverPadding(
+                          padding: EdgeInsets.all(16),
+                          sliver: SliverToBoxAdapter(
+                            child: Blank(
+                              'Use “Add to queue” on any song to line it up here',
+                              title: 'Nothing up next',
+                              icon: LucideIcons.listMusic,
+                            ),
                           ),
                         ),
-                      ),
-                    if (queue.queued.isNotEmpty) ...[
-                      _title('Queued', icon: LucideIcons.listEnd),
-                      _songs(queue.queued, queued: true),
+                      if (queue.queued.isNotEmpty) ...[
+                        _title('Queued', icon: LucideIcons.listEnd),
+                        _songs(queue.queued, queued: true),
+                      ],
+                      if (next.isNotEmpty) ...[
+                        _title(
+                          similar == 0
+                              ? 'Next up: Recommended tracks'
+                              : (queue.source ?? '').isEmpty
+                              ? 'Next up'
+                              : 'Next from: ${queue.source}',
+                        ),
+                        _songs(next, queued: false, similarFrom: similar),
+                      ],
+                      const SliverToBoxAdapter(child: SizedBox(height: 24)),
                     ],
-                    if (next.isNotEmpty) ...[
-                      _title(
-                        similar == 0
-                            ? 'Next up: Recommended tracks'
-                            : (queue.source ?? '').isEmpty
-                            ? 'Next up'
-                            : 'Next from: ${queue.source}',
-                      ),
-                      _songs(next, queued: false, similarFrom: similar),
-                    ],
-                    const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                  ],
+                  ),
                 ),
-              ),
-              const Divider(height: 1, color: neutral800),
-              _editing ? _editBar() : _bar(),
-            ],
-          );
-        },
+                const Divider(height: 1, color: neutral800),
+                _editing ? _editBar() : _bar(),
+              ],
+            );
+          },
+        ),
       ),
     ),
   );
@@ -173,40 +178,49 @@ class _QueueScreenState extends State<QueueScreen> {
   Widget _row(QueueRef ref, Track track) {
     final chosen = _chosen.contains(ref);
     void choose() => setState(() => chosen ? _chosen.remove(ref) : _chosen.add(ref));
-    return Row(
-      children: [
-        Expanded(
-          child: Tap(
-            label: _editing ? 'Select ${track.title}' : 'Play ${track.title}, ${track.artistNames}',
-            selected: _editing ? chosen : null,
-            onTap: _editing ? choose : () => player.pick(ref),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
-              child: Row(
-                spacing: 12,
-                children: [
-                  if (_editing)
-                    Icon(
-                      chosen ? LucideIcons.circleCheckBig : LucideIcons.circle,
-                      size: 20,
-                      color: chosen ? brand400 : neutral500,
-                    ),
-                  Cover(track.artwork, size: 44),
-                  Expanded(child: SongTitle(track)),
-                ],
+    return Swipe(
+      onLeft: () => _change((q) => q.remove({ref})),
+      behind: Container(
+        padding: const EdgeInsets.only(right: 24),
+        alignment: Alignment.centerRight,
+        color: danger500,
+        child: const Icon(LucideIcons.trash2, size: 20, color: Colors.white),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Tap(
+              label: _editing ? 'Select ${track.title}' : 'Play ${track.title}, ${track.artistNames}',
+              selected: _editing ? chosen : null,
+              onTap: _editing ? choose : () => player.pick(ref),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 8, 8),
+                child: Row(
+                  spacing: 12,
+                  children: [
+                    if (_editing)
+                      Icon(
+                        chosen ? LucideIcons.circleCheckBig : LucideIcons.circle,
+                        size: 20,
+                        color: chosen ? brand400 : neutral500,
+                      ),
+                    Cover(track.artwork, size: 44),
+                    Expanded(child: SongTitle(track)),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        ReorderableDragStartListener(
-          index: ref.index,
-          child: Semantics(
-            label: 'Reorder ${track.title}',
-            child: const SizedBox.square(dimension: 48, child: Icon(LucideIcons.menu, size: 18, color: neutral500)),
+          ReorderableDragStartListener(
+            index: ref.index,
+            child: Semantics(
+              label: 'Reorder ${track.title}',
+              child: const SizedBox.square(dimension: 48, child: Icon(LucideIcons.menu, size: 18, color: neutral500)),
+            ),
           ),
-        ),
-        const SizedBox(width: 8),
-      ],
+          const SizedBox(width: 8),
+        ],
+      ),
     );
   }
 
@@ -269,6 +283,20 @@ class _QueueScreenState extends State<QueueScreen> {
                 () => player.edit((q) => q.cycleRepeat()),
               ),
               _barButton(fade == 0 ? 'Crossfade' : 'Crossfade $fade s', LucideIcons.blend, fade > 0, _chooseCrossfade),
+              // Counts down with the song.
+              ValueListenableBuilder(
+                valueListenable: player.position,
+                builder: (_, _, _) => _barButton(
+                  player.sleepAtEnd
+                      ? 'End of track'
+                      : player.sleepAt == null
+                      ? 'Timer'
+                      : '${player.sleepAt!.difference(DateTime.now()).inMinutes + 1} min',
+                  LucideIcons.moon,
+                  player.sleepAtEnd || player.sleepAt != null,
+                  _chooseTimer,
+                ),
+              ),
             ],
           ),
         ],
@@ -305,45 +333,21 @@ class _QueueScreenState extends State<QueueScreen> {
     );
   }
 
-  void _chooseCrossfade() => showSheet<void>(context, [
-    Padding(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
-      child: ListenableBuilder(
-        listenable: player,
-        builder: (context, _) {
-          final seconds = player.crossfade.inSeconds;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(child: Text('Crossfade', style: display(18))),
-                  Text(
-                    seconds == 0 ? 'Off' : '$seconds s',
-                    style: text(14, weight: FontWeight.w600, color: brand400),
-                  ),
-                ],
-              ),
-              Text(
-                'Blend the end of each song into the next. Even with crossfade off there is no gap between tracks.',
-                style: text(12, color: neutral400),
-              ),
-              Semantics(
-                label: 'Crossfade',
-                child: Slider(
-                  value: seconds.toDouble(),
-                  max: 12,
-                  divisions: 12,
-                  semanticFormatterCallback: (value) => value == 0 ? 'Off' : '${value.round()} seconds',
-                  onChanged: (value) => player.crossfade = Duration(seconds: value.round()),
-                ),
-              ),
-            ],
-          );
-        },
-      ),
-    ),
-  ]);
+  void _chooseTimer() {
+    const icon = Icon(LucideIcons.moon, size: 20, color: neutral400);
+    showSheet<void>(context, [
+      const SheetHead(LucideIcons.moon, 'Sleep timer', 'Stop audio in'),
+      for (final minutes in const [5, 15, 30, 45])
+        SheetRow(icon, '$minutes minutes', () => player.sleep(after: Duration(minutes: minutes))),
+      SheetRow(icon, '1 hour', () => player.sleep(after: const Duration(hours: 1))),
+      SheetRow(icon, 'End of track', () => player.sleep(atEnd: true)),
+      if (player.sleepAtEnd || player.sleepAt != null)
+        SheetRow(const Icon(LucideIcons.x, size: 20, color: brand400), 'Turn off timer', player.sleep, color: brand400),
+    ]);
+  }
+
+  void _chooseCrossfade() =>
+      showSheet<void>(context, const [Padding(padding: EdgeInsets.fromLTRB(20, 4, 20, 0), child: CrossfadeSlider())]);
 }
 
 class _Now extends StatelessWidget {

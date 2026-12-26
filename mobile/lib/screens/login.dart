@@ -439,20 +439,7 @@ class _AuthFormState extends State<_AuthForm> {
         style: text(14, color: neutral400),
       ),
       const SizedBox(height: 24),
-      if (_error != null)
-        Semantics(
-          liveRegion: true,
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: danger500.withValues(alpha: .1),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: danger500.withValues(alpha: .2)),
-            ),
-            child: Text(_error!, style: text(14, color: danger300)),
-          ),
-        ),
+      if (_error case final error?) Padding(padding: const EdgeInsets.only(bottom: 16), child: Notice(error)),
       // Not shown, but the phone saves the new password together with it.
       if (widget.email case final email?)
         ExcludeFocus(

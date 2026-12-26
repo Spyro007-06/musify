@@ -12,6 +12,7 @@ import 'api.dart';
 import 'app.dart';
 import 'downloads.dart';
 import 'engine.dart';
+import 'phone.dart';
 import 'player.dart';
 import 'router.dart';
 import 'store.dart';
@@ -30,7 +31,7 @@ Future<void> main() async {
   ));
   await api.restore();
   downloads = Downloads(api, store, folder, FileDownloader());
-  player = Player(api, store, Engine(), saved: downloads.audio);
+  player = Player(api, store, Engine(), saved: downloads.audio, bitrate: fittingBitrate);
   router = makeRouter();
   wire();
 
