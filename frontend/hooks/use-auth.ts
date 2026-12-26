@@ -6,7 +6,8 @@ import { useAuthStore } from '@/stores/auth-store';
 import { resetPlayerSession } from '@/stores/player-store';
 import { authApi } from '@/lib/api/auth';
 import { turnOffAlerts } from '@/lib/push';
-import { LoginCredentials, SignupCredentials } from '@/types/auth';
+import { ApiResponse } from '@/types/api';
+import { AuthResponseData, LoginCredentials, PasswordReset, SignupCredentials } from '@/types/auth';
 import { clearSessionMarker, markSessionActive } from '@/lib/auth/session-marker';
 
 export function useAuth() {
@@ -23,9 +24,10 @@ export function useAuth() {
     logout: storeLogout,
   } = useAuthStore();
 
-  const login = async (credentials: LoginCredentials, targetRedirect = '/home') => {
-    // 1. Call login
-    const res = await authApi.login(credentials);
+  /** Logging in and setting a new password end the same way. */
+  const openSession = async (request: Promise<ApiResponse<AuthResponseData>>, targetRedirect: string) => {
+    // 1. Wait for the session
+    const res = await request;
     const token = res.data?.accessToken;
     let loggedUser = res.data?.user;
 
@@ -65,6 +67,12 @@ export function useAuth() {
     router.push(targetRedirect);
     return res;
   };
+
+  const login = (credentials: LoginCredentials, targetRedirect = '/home') =>
+    openSession(authApi.login(credentials), targetRedirect);
+
+  const resetPassword = (data: PasswordReset, targetRedirect = '/home') =>
+    openSession(authApi.resetPassword(data), targetRedirect);
 
   const signup = async (credentials: SignupCredentials, targetRedirect = '/home') => {
     const res = await authApi.signup({
@@ -128,6 +136,7 @@ export function useAuth() {
     isAuthenticated,
     isInitializing,
     login,
+    resetPassword,
     signup,
     logout,
   };

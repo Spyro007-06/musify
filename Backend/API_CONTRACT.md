@@ -68,7 +68,7 @@ Playlist (catalog-sourced, e.g. mood results) {
 
 - **POST /auth/signup** — body: `{ email: string, username: string, password: string, displayName?: string, role?: 'USER'|'ARTIST' }` → `201`, `data`: created user profile + session tokens.
 - **POST /auth/login** — body: `{ email? or username?: string, password: string }` (one of email/username required) → `200`, `data`: user profile + session tokens.
-- **POST /auth/forgot-password** — body: `{ email: string }` → `200`, no `data`, also when the email has no account. Emails a code that works once, for an hour. `429` within a minute of the last code, `503` when no email can be sent (see RUNBOOK.md, "Password reset emails").
+- **POST /auth/forgot-password** — body: `{ email: string }` → `200`, no `data`, also when the email has no account. Emails a 6-digit code that works once, for 5 minutes. `429` within a minute of the last code, `503` when no email can be sent (see RUNBOOK.md, "Password reset emails").
 - **POST /auth/reset-password** — body: `{ email: string, code: string, password: string }` → `200`, `data`: as for login. Sets the new password and ends every other login (an access token that is already out works until it expires, within the hour). `400` for a wrong or expired code.
 - **POST /auth/logout** — body: `{ refreshToken?: string }` → `200`.
 - **POST /auth/refresh** — body: `{ refreshToken: string }` → `200`, `data`: new session tokens plus `user` (current profile, resolved server-side so callers don't need a follow-up `GET /auth/me`; `null` if the profile lookup itself failed).

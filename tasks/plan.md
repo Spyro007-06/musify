@@ -88,7 +88,7 @@ A ticked task is built, has tests, and works on a virtual phone with Android 14 
   - From: `lib/api/client.ts`, `lib/auth/csrf.ts`, `components/providers/app-providers.tsx`
   - Checked: the website's address (see Choices) also answers login requests from outside a browser. A login with a real account is part of task 2.
   - Done when: tests show that ten requests with an expired login cause one renewal, and that only a refused renewal logs out, never a lost connection or a sleeping backend. On the phone you are still logged in after a restart.
-- [x] **4. Log in, sign up, log out** (S, after 3). `/login`, `/signup`. Also `/forgot-password` and `/reset-password`, which the website doesn't have: a code by email, then a new password. Emails first need two settings in Supabase, see "Password reset emails" in `Backend/RUNBOOK.md`.
+- [x] **4. Log in, sign up, log out** (S, after 3). `/login`, `/signup`. Also `/forgot-password` and `/reset-password`: a code by email, then a new password. The website has the same on one page, `/forgot-password`. The emails work since 26 December 2026; their settings in Supabase are described under "Password reset emails" in `Backend/RUNBOOK.md`.
   - From: `app/(auth)/`, `hooks/use-auth.ts`
   - Done when: an account made in the app works on the website and the other way round, and logging out clears the player.
 - [x] **5. App frame** (M, after 4). Colours, fonts, messages, account menu and the bottom bar. The bar starts with Home, Search and Library. AI Playlist joins in phase 6.
@@ -230,5 +230,5 @@ After the release, keep `android/` for a month. Android won't install an older v
 
 1. Phase 1: a CI check for `mobile/`, next to the two that exist.
 2. Phase 8: alerts in the backend (task 30).
-3. Done early: two backend routes for a forgotten password (task 4), and the website's download link, its text and a small file with the newest version number (task 32).
+3. Done early: two backend routes and a page on the website for a forgotten password (task 4), and the website's download link, its text and a small file with the newest version number (task 32).
 4. A month after the release: `android/` is removed.

@@ -110,6 +110,14 @@ function LoginForm() {
             disabled={isLoading}
             className="w-full rounded-md border border-neutral-700 bg-neutral-900 px-3 py-3 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-400 disabled:opacity-50"
           />
+          <div className="mt-1 text-right">
+            <Link
+              href={`/forgot-password${redirectUrl !== '/home' ? `?redirect=${encodeURIComponent(redirectUrl)}` : ''}`}
+              className="inline-block py-2 text-xs font-semibold text-white underline hover:text-neutral-200"
+            >
+              Forgot password?
+            </Link>
+          </div>
         </div>
 
         <button
