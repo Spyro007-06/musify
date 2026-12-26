@@ -29,3 +29,10 @@ export interface SignupCredentials {
   displayName?: string;
   role?: UserRole;
 }
+
+export interface PasswordReset {
+  email: string;
+  /** From the email. */
+  code: string;
+  password: string;
+}

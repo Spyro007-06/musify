@@ -126,11 +126,9 @@ export async function apiClient<T = unknown>(
       headers,
       credentials: 'include',
     });
-  } catch (networkError) {
-    throw new ApiError(
-      networkError instanceof Error ? networkError.message : 'Network error occurred',
-      0
-    );
+  } catch {
+    // Not the browser's own text: "Failed to fetch" or "Load failed" tells a listener nothing.
+    throw new ApiError("Can't reach Musify. Check your connection and try again.", 0);
   }
 
   // Parse response body
@@ -171,7 +169,8 @@ export async function apiClient<T = unknown>(
     if (
       typeof window !== 'undefined' &&
       !window.location.pathname.startsWith('/login') &&
-      !window.location.pathname.startsWith('/signup')
+      !window.location.pathname.startsWith('/signup') &&
+      !window.location.pathname.startsWith('/forgot-password')
     ) {
       window.location.href = '/login';
     }

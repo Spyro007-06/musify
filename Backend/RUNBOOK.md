@@ -44,8 +44,8 @@ not a code change. At minimum:
 ## Password reset emails
 
 `POST /api/auth/forgot-password` has Supabase Auth email the code. Out of the
-box Supabase only emails members of its own team, and only a link. Two settings
-in its dashboard change that. Until then the route answers 503 and logs
+box Supabase only emails members of its own team, and only a link. The first two
+settings below change that. Until then the route answers 503 and logs
 `Password reset email not sent` with Supabase's reason
 (`email_address_not_authorized` means the first one is missing).
 
@@ -60,8 +60,11 @@ in its dashboard change that. Until then the route answers 503 and logs
    ```html
    <p>Your code for a new Musify password:</p>
    <p style="font-size:32px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
-   <p>It works once, for one hour. If you didn't ask for it, ignore this email: your password stays as it is.</p>
+   <p>It works once, for 5 minutes. If you didn't ask for it, ignore this email: your password stays as it is.</p>
    ```
+3. [Email provider](https://supabase.com/dashboard/project/_/auth/providers?provider=Email):
+   Email OTP length `6` and Email OTP expiration `300` seconds. The email above
+   names the 5 minutes, so change both together.
 
 ## Deploying
 

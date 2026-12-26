@@ -5,6 +5,7 @@ import {
   CsrfResponseData,
   LoginCredentials,
   SignupCredentials,
+  PasswordReset,
 } from '@/types/auth';
 import { User } from '@/types/user';
 import { ApiResponse } from '@/types/api';
@@ -25,6 +26,19 @@ export const authApi = {
 
   login: async (data: LoginCredentials): Promise<ApiResponse<AuthResponseData>> => {
     return apiClient.post<AuthResponseData>('/auth/login', data, {
+      requiresAuth: false,
+    });
+  },
+
+  /** Emails a code for a new password. The answer is the same for an address without an account. */
+  forgotPassword: async (email: string): Promise<ApiResponse<void>> => {
+    return apiClient.post<void>('/auth/forgot-password', { email }, {
+      requiresAuth: false,
+    });
+  },
+
+  resetPassword: async (data: PasswordReset): Promise<ApiResponse<AuthResponseData>> => {
+    return apiClient.post<AuthResponseData>('/auth/reset-password', data, {
       requiresAuth: false,
     });
   },
