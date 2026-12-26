@@ -10,6 +10,9 @@ import { z } from 'zod';
 
 type SignupInput = z.infer<typeof signupSchema>;
 
+/** How long you can take to choose a new password after your code was checked. */
+const RESET_TOKEN_SECONDS = 10 * 60;
+
 export class AuthService {
   /**
    * Format a public users table row into the IUser interface
@@ -190,16 +193,32 @@ export class AuthService {
   }
 
   /**
-   * Sets a new password for whoever has the emailed code, and logs them in.
+   * Swaps the emailed code, which works once, for a token that sets a new
+   * password. It is the access token of the session that Supabase opens.
    */
-  public static async resetPassword(
-    email: string,
-    code: string,
+  public static async verifyResetCode(email: string, code: string): Promise<string> {
+    const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'recovery' });
+    if (error || !data.session) {
+      throw ApiError.badRequest(ERROR_MESSAGES.OTP_INVALID);
+    }
+    return data.session.access_token;
+  }
+
+  /**
+   * Sets a new password for whoever has a token from verifyResetCode, and logs them in.
+   */
+  public static async setNewPassword(
+    resetToken: string,
     password: string
   ): Promise<{ user: IUser; session: any }> {
-    const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'recovery' });
-    if (error || !data.user) {
-      throw ApiError.badRequest(ERROR_MESSAGES.OTP_INVALID);
+    // Fails once a password was set, because that ends the session: the token works once.
+    const { data, error } = await supabase.auth.getUser(resetToken);
+    // Every login has an access token. Only one from an emailed code may set a password.
+    const claims = error ? null : (await supabase.auth.getClaims(resetToken)).data?.claims;
+    const logins = (claims?.amr ?? []) as { method: string; timestamp: number }[];
+    const oldest = Date.now() / 1000 - RESET_TOKEN_SECONDS;
+    if (!data.user?.email || !logins.some((l) => l.method === 'otp' && l.timestamp > oldest)) {
+      throw ApiError.badRequest(ERROR_MESSAGES.RESET_EXPIRED);
     }
 
     // Supabase logs out every device with this, the session from the code included.
@@ -210,7 +229,7 @@ export class AuthService {
         : ApiError.internal(ERROR_MESSAGES.INTERNAL_SERVER_ERROR);
     }
 
-    return this.login(email, password);
+    return this.login(data.user.email, password);
   }
 
   /**

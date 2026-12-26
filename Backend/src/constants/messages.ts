@@ -22,6 +22,7 @@ export const ERROR_MESSAGES = {
   OTP_TOO_SOON: 'Please wait a minute, then ask for a code again.',
   OTP_NOT_SENT: "We can't send emails right now. Please try again later.",
   OTP_ALREADY_USED: 'This OTP has already been used.',
+  RESET_EXPIRED: 'That took too long. Please ask for a new code.',
   PASSWORD_SAME_AS_OLD: 'New password must be different from the current password.',
   WRONG_PASSWORD: 'Current password is incorrect.',
 
@@ -70,6 +71,7 @@ export const SUCCESS_MESSAGES = {
   PASSWORD_RESET_SUCCESS: 'Password reset successfully.',
   PASSWORD_CHANGED: 'Password changed successfully.',
   OTP_SENT: 'If this email has an account, a code is on its way.',
+  OTP_VERIFIED: 'The code is right.',
   TOKEN_REFRESHED: 'Access token refreshed.',
 
   // Tracks

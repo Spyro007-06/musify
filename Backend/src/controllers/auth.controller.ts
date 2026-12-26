@@ -1,6 +1,13 @@
 import { Request, Response, NextFunction } from 'express';
 import { AuthService } from '@services/auth.service';
-import { signupSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } from '@validators/auth.validator';
+import {
+  signupSchema,
+  loginSchema,
+  forgotPasswordSchema,
+  verifyResetCodeSchema,
+  newPasswordSchema,
+  resetPasswordSchema,
+} from '@validators/auth.validator';
 import { sendSuccess } from '@utils/ApiResponse';
 import { HTTP_STATUS, HttpStatus } from '@constants/httpCodes';
 import { SUCCESS_MESSAGES } from '@constants/messages';
@@ -73,10 +80,32 @@ export class AuthController {
     }
   }
 
+  public static async verifyResetCode(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { email, code } = verifyResetCodeSchema.parse(req.body);
+      const resetToken = await AuthService.verifyResetCode(email, code);
+      sendSuccess({ res, statusCode: HTTP_STATUS.OK, message: SUCCESS_MESSAGES.OTP_VERIFIED, data: { resetToken } });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public static async setNewPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { resetToken, password } = newPasswordSchema.parse(req.body);
+      const result = await AuthService.setNewPassword(resetToken, password);
+      sendSession(res, result, SUCCESS_MESSAGES.PASSWORD_RESET_SUCCESS);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /** Both steps at once, for the Android app 0.2.0. Newer clients check the code first. */
   public static async resetPassword(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { email, code, password } = resetPasswordSchema.parse(req.body);
-      const result = await AuthService.resetPassword(email, code, password);
+      const resetToken = await AuthService.verifyResetCode(email, code);
+      const result = await AuthService.setNewPassword(resetToken, password);
       sendSession(res, result, SUCCESS_MESSAGES.PASSWORD_RESET_SUCCESS);
     } catch (error) {
       next(error);

@@ -37,6 +37,7 @@ jest.mock('@config/supabase', () => ({
       refreshSession: jest.fn(),
       resetPasswordForEmail: jest.fn(),
       verifyOtp: jest.fn(),
+      getUser: jest.fn(),
       getClaims: jest.fn(),
     },
   },
@@ -58,6 +59,7 @@ export const supabaseAuthMock = supabase.auth as {
   refreshSession: jest.Mock;
   resetPasswordForEmail: jest.Mock;
   verifyOtp: jest.Mock;
+  getUser: jest.Mock;
   getClaims: jest.Mock;
 };
 
@@ -72,6 +74,7 @@ beforeEach(() => {
   supabaseAuthMock.refreshSession.mockReset();
   supabaseAuthMock.resetPasswordForEmail.mockReset();
   supabaseAuthMock.verifyOtp.mockReset();
+  supabaseAuthMock.getUser.mockReset();
   supabaseAuthMock.getClaims.mockReset();
   supabaseAuthMock.getClaims.mockImplementation(defaultGetClaims);
   supabaseAdminAuthMock.createUser.mockReset();
