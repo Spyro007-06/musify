@@ -18,6 +18,7 @@
  * the same category then fails against.
  */
 jest.mock('@utils/resilience', () => ({
+  ...jest.requireActual('@utils/resilience'),
   resilientCall: jest.fn((_name: string, fn: () => Promise<any>) => fn()),
 }));
 

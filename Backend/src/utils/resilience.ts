@@ -34,12 +34,16 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: str
   }
 }
 
+/** A 404 is an answer ("no such song"), not an outage: it isn't retried and doesn't count against the breaker. */
+export const isNotFound = (err: unknown): boolean => (err as { statusCode?: number } | undefined)?.statusCode === 404;
+
 async function withRetry<T>(fn: () => Promise<T>, retries: number, delayMs: number): Promise<T> {
   let lastErr: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       return await fn();
     } catch (err) {
+      if (isNotFound(err)) throw err;
       lastErr = err;
       if (attempt < retries) {
         await new Promise((resolve) => setTimeout(resolve, delayMs * 2 ** attempt));
@@ -67,6 +71,7 @@ function getBreaker(name: string): CircuitBreaker<[Task<unknown>], unknown> {
       volumeThreshold: 5,
       resetTimeout: 30000,
       rollingCountTimeout: 10000,
+      errorFilter: isNotFound,
       name,
     });
     breaker.on('open', () => logger.warn(`Circuit breaker "${name}" opened — failing fast on external calls.`));
