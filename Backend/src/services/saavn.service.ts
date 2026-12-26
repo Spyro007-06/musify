@@ -3,7 +3,7 @@ import { logger } from '@utils/logger';
 import { resilientCall } from '@utils/resilience';
 import { SaavnUpstreamError } from '@utils/SaavnUpstreamError';
 import { withCache } from '@utils/cache';
-import { redis, redisEnabled } from '@config/redis';
+import { markRedisDown, redis, redisAvailable } from '@config/redis';
 import { dedupeById } from '@utils/dedupe';
 import { env } from '@config/env';
 import { viaSaavnProxy, withoutSimilarBios } from '@utils/saavnProxy';
@@ -531,14 +531,14 @@ export class SaavnService {
     if (ids.length === 0) return [];
 
     const cached = new Map<string, any>();
-    if (redisEnabled) {
+    if (redisAvailable()) {
       await Promise.all(
         ids.map(async (id) => {
           try {
             const hit = await redis!.get<any>(`saavn:track:${id}`);
             if (hit) cached.set(id, hit);
           } catch (err) {
-            logger.warn(`Redis cache read failed for track "${id}", will re-fetch:`, err);
+            markRedisDown(err);
           }
         })
       );
@@ -547,7 +547,7 @@ export class SaavnService {
     const misses = ids.filter((id) => !cached.has(id));
     const fetched = misses.length > 0 ? await this.getTracks(misses) : [];
 
-    if (redisEnabled && fetched.length > 0) {
+    if (redisAvailable() && fetched.length > 0) {
       await Promise.all(
         fetched.map((track: any) =>
           redis!.set(`saavn:track:${track.id}`, track, { ex: ttlSeconds }).catch((err) => {

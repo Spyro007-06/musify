@@ -94,7 +94,7 @@ Playlist (catalog-sourced, e.g. mood results) {
 
 - **GET /music/trending** → `200`, `data: Track[]`.
 - **GET /music/new-releases** → `200`, `data: Album[]`.
-- **GET /music/recommended** → `200`, `data: { tracks: Track[], personalized: boolean, basis: 'mood'|'taste'|'history'|'language'|'generic', mood? }` — for an authenticated user, a mood checked in within the last 3 hours (`POST /user/mood`) wins (`basis: 'mood'`), then song radio around what they play and like (`'history'`, different on every call), then, until there's enough of that to fill a row, trending in their languages (`'language'`) or their favourite genres (`'taste'`); anonymous gets generic picks.
+- **GET /music/recommended** → `200`, `data: { tracks: Track[], personalized: boolean, basis: 'mood'|'taste'|'history'|'language'|'generic', mood? }` — for an authenticated user, a mood checked in within the last 3 hours (`POST /user/mood`) wins (`basis: 'mood'`), then song radio around what they play and like (`'history'`, best first, different on every call), then, until there's enough of that to fill a row, trending in their languages (`'language'`) or their favourite genres (`'taste'`); anonymous gets generic picks.
 - **GET /music/tracks/:id** → `200`, `data: Track`; `404` if unknown.
 - **GET /music/albums/:id** → `200`, `data: Album`; `404` if unknown.
 - **GET /music/albums** — query: `page?: number` (default 1) → `200`, `data: Album[]`, paginated `meta`.
@@ -181,7 +181,7 @@ All routes take the identity from the JWT; none accept a `userId` param.
 | POST | `/recommendations/smart-queue` | required |
 
 - **GET /recommendations** → `200`, `data`: dashboard sections (`{ id, title, subtitle, type, items }[]` — time-of-day, recently-played, because-you-like, continue-listening, hidden-gems, trending-near-you, new-releases, discover-weekly), TTL-cached per user.
-- **GET /recommendations/songs** — query: `limit?: number` (default 50) → `200`, `data: Track[]`.
+- **GET /recommendations/songs** — query: `limit?: number` (default 50) → `200`, `data: Track[]` — best first, without songs already heard or liked.
 - **GET /recommendations/albums** — query: `limit?: number` (default 10) → `200`, `data: Album[]`.
 - **GET /recommendations/artists** — query: `limit?: number` (default 10) → `200`, `data: { id, name, image? }[]` — singers new to the user, on songs like the ones they play and like; topped up from the charts in their language.
 - **GET /recommendations/discover** → `200`, `data: Track[]` — excludes already-played tracks, capped at 30.

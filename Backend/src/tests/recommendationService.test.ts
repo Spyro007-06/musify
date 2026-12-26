@@ -386,6 +386,46 @@ describe('getRecommendedSongs', () => {
     expect(result).toHaveLength(1);
     expect(result[0].id).toBe('high');
   });
+
+  it('leaves out songs they already liked', async () => {
+    mockCandidatePoolDeps();
+    saavnMock.getTrendingTracks.mockResolvedValue([track({ id: 'liked', title: 'Liked' }), track({ id: 'new', title: 'New' })]);
+    prismaMock.likedTrack.findMany.mockResolvedValue([{ trackId: 'liked' } as any]);
+
+    const result = await RecommendationService.getRecommendedSongs('user-3');
+
+    expect(result.map((t) => t.id)).toEqual(['new']);
+  });
+});
+
+describe('getRecommendedSongs — new to them', () => {
+  it('leaves out heard songs and takes turns between the scored pool and the song radio', async () => {
+    mockCandidatePoolDeps();
+    const song = (id: string) => track({ id, title: id, artists: [{ id: `by-${id}`, name: id }] });
+    saavnMock.getTrendingTracks.mockResolvedValue(['heard', 'pool-1', 'pool-2'].map(song));
+    prismaMock.listeningHistory.findMany.mockResolvedValue([{ trackId: 'heard' } as any]);
+    saavnMock.getSongSuggestions.mockResolvedValue(['radio-1', 'heard', 'radio-2'].map(song));
+
+    const result = await RecommendationService.getRecommendedSongs('user-1');
+
+    expect(result.map((t) => t.id)).toEqual(['pool-1', 'radio-1', 'pool-2', 'radio-2']);
+  });
+});
+
+describe('getCandidatePool — learned signals', () => {
+  it("includes the model's own picks and top songs of their artists, by id or typed name", async () => {
+    mockCandidatePoolDeps();
+    prismaMock.recommendationScores.findMany.mockResolvedValue([{ trackId: 'model-pick', score: 0.9, reason: 'x' } as any]);
+    saavnMock.getTracks.mockImplementation(async (ids: string[]) => ids.map((id) => track({ id, title: id })));
+    prismaMock.artistAffinity.findMany.mockResolvedValue([{ artistId: '459320' }, { artistId: 'Anirudh' }] as any);
+    saavnMock.search.mockResolvedValue({ artists: [{ id: '455663' }], tracks: [] });
+    saavnMock.getArtistTopTracks.mockImplementation(async (id: string) => [track({ id: `top-${id}`, title: `Top ${id}` })]);
+
+    const pool = await svc.getCandidatePool('user-1');
+
+    expect(pool.map((t: any) => t.id).sort()).toEqual(['model-pick', 'top-455663', 'top-459320']);
+    expect(saavnMock.search.mock.calls).toEqual([['Anirudh']]);
+  });
 });
 
 describe('getCandidatePool — favourite genres', () => {

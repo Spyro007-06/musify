@@ -318,12 +318,32 @@ export class RecommendationService {
   }
 
   /**
-   * Flat recommendations for songs sorted by recommendation score
+   * Songs they haven't heard or liked yet: the scored pool and their song
+   * radio taken in turns, best first.
    */
   public static async getRecommendedSongs(userId: string, limit = 50): Promise<any[]> {
-    const scored = await this.getScoredPool(userId);
-    const sorted = diversifyByArtist([...scored].sort((a, b) => b.score - a.score).map(s => s.track), (t: any) => t.artists?.[0]?.id).slice(0, limit);
-    return MusicService.populateLikes(sorted, userId);
+    const [scored, radio, heard] = await Promise.all([
+      this.getScoredPool(userId),
+      this.getRadio(userId),
+      this.getHeardTrackIds(userId),
+    ]);
+    const ranked = [...scored].sort((a, b) => b.score - a.score).map((s) => s.track).filter((t) => !heard.has(t.id));
+    const unheardRadio = radio.filter((t) => !heard.has(t.id));
+    const turns = Array.from({ length: Math.max(ranked.length, unheardRadio.length) }, (_, i) => [ranked[i], unheardRadio[i]]);
+    const tracks = await MusicService.populateLikes(dedupeById(turns.flat()), userId);
+    return diversifyByArtist(tracks.filter((t: any) => !t.isLiked), (t: any) => t.artists?.[0]?.id).slice(0, limit);
+  }
+
+  /** The song radio, cached like the scored pool: the Discover page's songs and artists rows share one draw. */
+  private static getRadio(userId: string): Promise<any[]> {
+    return withCache(`reco:radio:v1:${userId}`, 30 * 60, async () =>
+      MusicService.getPersonalRadio(userId, await MusicService.getPreferredLanguages(userId))
+    );
+  }
+
+  private static async getHeardTrackIds(userId: string): Promise<Set<string>> {
+    const rows = await prisma.listeningHistory.findMany({ where: { userId }, select: { trackId: true }, distinct: ['trackId'] });
+    return new Set(rows.map((r) => r.trackId));
   }
 
   /**
@@ -416,7 +436,7 @@ export class RecommendationService {
   public static async getRecommendedArtists(userId: string, limit = 10): Promise<any[]> {
     const prefs = await this.getUserPreferences(userId);
     const [radio, recent, liked] = await Promise.all([
-      MusicService.getPersonalRadio(userId, prefs.favouriteLanguages),
+      this.getRadio(userId),
       MusicService.getRecentlyPlayed(userId, 1, 50),
       MusicService.getLikedSongs(userId, 1, 50),
     ]);
@@ -473,11 +493,7 @@ export class RecommendationService {
    * moments earlier in the same request.
    */
   private static async buildDiscoverWeekly(userId: string, scored: any[]): Promise<any[]> {
-    const userHistory = await prisma.listeningHistory.findMany({
-      where: { userId },
-      select: { trackId: true }
-    });
-    const historyTrackIds = new Set(userHistory.map((h: any) => h.trackId));
+    const historyTrackIds = await this.getHeardTrackIds(userId);
 
     const discoveryTracks = diversifyByArtist(
       scored
@@ -841,9 +857,10 @@ export class RecommendationService {
         }
       });
 
-      const followed = await prisma.artistAffinity.findMany({ where: { userId } });
-      const followPromises = followed.slice(0, 3).map(async (follow: any) => {
-        const searchRes = await this.saavn.search(follow.artistId);
+      // Their strongest artists: a catalog id, or a name when typed in Settings.
+      const followPromises = (prefs?.favouriteArtists || []).slice(0, 3).map(async (artist: string) => {
+        if (/^\d+$/.test(artist)) return this.saavn.getArtistTopTracks(artist).catch(() => []);
+        const searchRes = await this.saavn.search(artist);
         if (searchRes.artists && searchRes.artists[0]) {
           return this.saavn.getArtistTopTracks(searchRes.artists[0].id);
         }
@@ -855,6 +872,12 @@ export class RecommendationService {
           topTracks.forEach(addTrack);
         }
       });
+
+      // The learned model's own picks: scoring can only rank what's in the pool.
+      const modelPicks = await getPrecomputedScores(userId, 50);
+      if (modelPicks.length > 0) {
+        (await this.saavn.getTracks(modelPicks.map((p) => p.trackId)).catch(() => [])).forEach(addTrack);
+      }
 
       // Filter candidates by preferred languages (strict requirement) —
       // genre-seeded tracks are exempt, since Saavn's "genre" field is

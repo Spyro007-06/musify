@@ -16,7 +16,8 @@ import {
 import { collaborativeWeight, contentBasedScore, type AffinityMaps } from './contentBased';
 import { diversifyByArtist } from './diversify';
 
-const CANDIDATE_POOL_SIZE = 500; // ponytail: fixed global candidate cap; paginate/shard by popularity if this becomes a bottleneck
+// At 500 a heavy listener had already rated nearly the whole pool, leaving 3 picks.
+const CANDIDATE_POOL_SIZE = 1500; // ponytail: fixed global candidate cap; paginate/shard by popularity if this becomes a bottleneck
 const TRACK_FETCH_CHUNK_SIZE = 50;
 const TOP_N_PER_USER = 60;
 const CONCURRENCY = 5;
@@ -53,6 +54,8 @@ export function buildRatingMatrix(signals: RawSignals): RatingMatrix {
   const eventScoresByPair = new Map<string, number[]>();
 
   for (const ev of signals.listening) {
+    // Pressing play logs a row before anyone knows how it went; how it ended comes as its own row.
+    if (!ev.completedSong && ev.listenPercentage === null) continue;
     const key = pairKey(ev.userId, ev.trackId);
     const list = eventScoresByPair.get(key) ?? [];
     list.push(scorePlayEvent(ev));

@@ -1,4 +1,4 @@
-import { redis, redisEnabled } from '@config/redis';
+import { markRedisDown, redis, redisAvailable } from '@config/redis';
 import { logger } from './logger';
 
 // Without Redis, an in-process cache instead of none: on a single server it
@@ -31,20 +31,21 @@ export function clearMemoryCache(): void {
 
 /**
  * Cache-aside wrapper for expensive/external calls. Uses Redis when it's
- * configured, an in-process cache otherwise.
+ * configured and reachable, an in-process cache otherwise.
  */
 export async function withCache<T>(
   key: string,
   ttlSeconds: number,
   fn: () => Promise<T>
 ): Promise<T> {
-  if (!redisEnabled) return withMemoryCache(key, ttlSeconds, fn);
+  if (!redisAvailable()) return withMemoryCache(key, ttlSeconds, fn);
 
   try {
     const cached = await redis!.get<T>(key);
     if (cached !== null) return cached;
   } catch (err) {
-    logger.warn(`Redis cache read failed for "${key}", falling back to live call:`, err);
+    markRedisDown(err);
+    return withMemoryCache(key, ttlSeconds, fn);
   }
 
   const result = await fn();

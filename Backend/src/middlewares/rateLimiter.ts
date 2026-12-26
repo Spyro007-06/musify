@@ -1,8 +1,8 @@
-import { Request, Response, NextFunction } from 'express';
+import { Request, RequestHandler, Response, NextFunction } from 'express';
 import rateLimit from 'express-rate-limit';
 import { Ratelimit } from '@upstash/ratelimit';
 import { env } from '@config/env';
-import { redis, redisEnabled } from '@config/redis';
+import { markRedisDown, redis, redisAvailable, redisEnabled } from '@config/redis';
 
 function formatRetryAfter(seconds: number): string {
   if (seconds < 90) return `${seconds}s`;
@@ -50,7 +50,9 @@ export function getRateLimitIdentifier(req: Request): string {
 }
 
 /**
- * Upstash-backed limiter, used when Redis is configured. Unlike
+ * Upstash-backed limiter, used when Redis is configured; hands over to the
+ * in-memory `fallback` while Redis is unreachable, so requests neither fail
+ * nor go unlimited. Unlike
  * express-rate-limit's default in-memory store, this is shared across
  * every server instance and survives restarts/deploys — the actual reason
  * to reach for it over the in-memory version.
@@ -60,6 +62,7 @@ function createUpstashLimiter(
   max: number,
   windowMs: number,
   message: string,
+  fallback: RequestHandler,
   options?: { skip?: (req: Request) => boolean; getIdentifier?: (req: Request) => string }
 ) {
   const ratelimit = new Ratelimit({
@@ -79,8 +82,20 @@ function createUpstashLimiter(
       next();
       return;
     }
+    if (!redisAvailable()) {
+      fallback(req, res, next);
+      return;
+    }
     const identifier = getIdentifier(req);
-    const { success, limit, remaining, reset } = await ratelimit.limit(identifier);
+    let result;
+    try {
+      result = await ratelimit.limit(identifier);
+    } catch (err) {
+      markRedisDown(err);
+      fallback(req, res, next);
+      return;
+    }
+    const { success, limit, remaining, reset } = result;
 
     res.setHeader('RateLimit-Limit', limit.toString());
     res.setHeader('RateLimit-Remaining', remaining.toString());
@@ -100,6 +115,21 @@ function createUpstashLimiter(
   };
 }
 
+const memoryGlobalLimiter = rateLimit({
+  windowMs: env.RATE_LIMIT_WINDOW_MS,
+  max: env.RATE_LIMIT_MAX,
+  message: (req: Request, res: Response) => ({
+    success: false,
+    message: `Too many requests, please try again later. Try again in ${formatRetryAfter(retryAfterFrom(res))}.`,
+  }),
+  standardHeaders: true,
+  legacyHeaders: false,
+  // trust proxy is deliberately `true` (see app.ts); skip the lib's warning about it.
+  validate: { trustProxy: false },
+  skip: (req) => req.originalUrl.includes('/health'),
+  keyGenerator: getRateLimitIdentifier,
+});
+
 /**
  * Global API Rate Limiter
  * Applied to all routes to prevent generic spam or DDoS.
@@ -110,22 +140,10 @@ export const globalLimiter = redisEnabled
       env.RATE_LIMIT_MAX,
       env.RATE_LIMIT_WINDOW_MS,
       'Too many requests, please try again later.',
+      memoryGlobalLimiter,
       { skip: (req) => req.originalUrl.includes('/health'), getIdentifier: getRateLimitIdentifier }
     )
-  : rateLimit({
-      windowMs: env.RATE_LIMIT_WINDOW_MS,
-      max: env.RATE_LIMIT_MAX,
-      message: (req: Request, res: Response) => ({
-        success: false,
-        message: `Too many requests, please try again later. Try again in ${formatRetryAfter(retryAfterFrom(res))}.`,
-      }),
-      standardHeaders: true,
-      legacyHeaders: false,
-      // trust proxy is deliberately `true` (see app.ts); skip the lib's warning about it.
-      validate: { trustProxy: false },
-      skip: (req) => req.originalUrl.includes('/health'),
-      keyGenerator: getRateLimitIdentifier,
-    });
+  : memoryGlobalLimiter;
 
 /**
  * Strict Auth Rate Limiter
@@ -138,23 +156,22 @@ export const globalLimiter = redisEnabled
 export function userHourlyLimiter(prefix: string, max: number, message: string) {
   const windowMs = 60 * 60 * 1000;
   const getIdentifier = (req: Request) => `user:${req.user?.id ?? req.ip}`;
-  return redisEnabled
-    ? createUpstashLimiter(prefix, max, windowMs, message, { getIdentifier })
-    : rateLimit({
-        windowMs,
-        max,
-        message: (req: Request, res: Response) => ({
-          success: false,
-          message: `${message} Try again in ${formatRetryAfter(retryAfterFrom(res))}.`,
-        }),
-        standardHeaders: true,
-        legacyHeaders: false,
-        // trust proxy is deliberately `true` (see app.ts); skip the lib's warning about it.
-        validate: { trustProxy: false },
-        keyGenerator: getIdentifier,
-        // A failed call (e.g. the screenshot reader busy, retried by the client) isn't usage.
-        skipFailedRequests: true,
-      });
+  const memoryLimiter = rateLimit({
+    windowMs,
+    max,
+    message: (req: Request, res: Response) => ({
+      success: false,
+      message: `${message} Try again in ${formatRetryAfter(retryAfterFrom(res))}.`,
+    }),
+    standardHeaders: true,
+    legacyHeaders: false,
+    // trust proxy is deliberately `true` (see app.ts); skip the lib's warning about it.
+    validate: { trustProxy: false },
+    keyGenerator: getIdentifier,
+    // A failed call (e.g. the screenshot reader busy, retried by the client) isn't usage.
+    skipFailedRequests: true,
+  });
+  return redisEnabled ? createUpstashLimiter(prefix, max, windowMs, message, memoryLimiter, { getIdentifier }) : memoryLimiter;
 }
 
 export const aiLimiter = userHourlyLimiter('ai', env.AI_RATE_LIMIT_MAX, "You've generated a lot of AI playlists.");
@@ -162,22 +179,25 @@ export const importLimiter = userHourlyLimiter('import', env.IMPORT_RATE_LIMIT_M
 // Lyric translations and lyric searches call Gemini (a shared free quota); cached translations still count, cheaply.
 export const lyricsLimiter = userHourlyLimiter('lyrics', 60, "You've translated and searched a lot of lyrics.");
 
+const memoryAuthLimiter = rateLimit({
+  windowMs: env.RATE_LIMIT_WINDOW_MS,
+  max: env.AUTH_RATE_LIMIT_MAX,
+  message: (req: Request, res: Response) => ({
+    success: false,
+    message: `Too many authentication attempts, please try again later. Try again in ${formatRetryAfter(retryAfterFrom(res))}.`,
+  }),
+  standardHeaders: true,
+  legacyHeaders: false,
+  // trust proxy is deliberately `true` (see app.ts); skip the lib's warning about it.
+  validate: { trustProxy: false },
+});
+
 export const authLimiter = redisEnabled
   ? createUpstashLimiter(
       'auth',
       env.AUTH_RATE_LIMIT_MAX,
       env.RATE_LIMIT_WINDOW_MS,
-      'Too many authentication attempts, please try again later.'
+      'Too many authentication attempts, please try again later.',
+      memoryAuthLimiter
     )
-  : rateLimit({
-      windowMs: env.RATE_LIMIT_WINDOW_MS,
-      max: env.AUTH_RATE_LIMIT_MAX,
-      message: (req: Request, res: Response) => ({
-        success: false,
-        message: `Too many authentication attempts, please try again later. Try again in ${formatRetryAfter(retryAfterFrom(res))}.`,
-      }),
-      standardHeaders: true,
-      legacyHeaders: false,
-      // trust proxy is deliberately `true` (see app.ts); skip the lib's warning about it.
-      validate: { trustProxy: false },
-    });
+  : memoryAuthLimiter;
