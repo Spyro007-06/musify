@@ -64,7 +64,8 @@ settings below change that. Until then the route answers 503 and logs
    ```
 3. [Email provider](https://supabase.com/dashboard/project/_/auth/providers?provider=Email):
    Email OTP length `6` and Email OTP expiration `300` seconds. The email above
-   names the 5 minutes, so change both together.
+   names the 5 minutes, and the website and the app show 6 boxes for the code, so
+   change them together.
 
 ## Deploying
 

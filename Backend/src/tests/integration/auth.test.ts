@@ -180,6 +180,11 @@ describe('resetting a password with an emailed code', () => {
     return agent.post(`/api/auth/${path}`).set('x-csrf-token', csrfToken).set('x-forwarded-for', ip).send(body);
   };
   const wrongCode = { data: { user: null, session: null }, error: { code: 'otp_expired', status: 403 } };
+  /** The access token of someone who logged in by this method. */
+  const tokenFrom = (method: string, minutesAgo = 0) =>
+    jwt.sign({ sub: 'supabase-uid-1', amr: [{ method, timestamp: Date.now() / 1000 - minutesAgo * 60 }] }, 'any');
+  const rightCode = () => ({ data: { session: { access_token: tokenFrom('otp'), refresh_token: 'kept' } }, error: null });
+  const jane = { data: { user: { id: 'supabase-uid-1', email: 'jane@example.com' } }, error: null };
 
   it('answers the same whether or not the email has an account', async () => {
     supabaseAuthMock.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
@@ -207,18 +212,40 @@ describe('resetting a password with an emailed code', () => {
     expect((await post('forgot-password', { email: 'x@example.com' })).status).toBe(429);
   });
 
-  it('changes nothing for a wrong code', async () => {
+  it.each(['verify-reset-code', 'reset-password'])('%s changes nothing for a wrong code', async (path) => {
     supabaseAuthMock.verifyOtp.mockResolvedValue(wrongCode);
 
-    const res = await post('reset-password', { email: 'wrong@example.com', code: '000000', password: 'N3w-password' });
+    const res = await post(path, { email: `wrong-${path}@example.com`, code: '000000', password: 'N3w-password' });
 
     expect(res.status).toBe(400);
     expect(res.body.message).toBe('That code is wrong or has expired.');
+    expect(res.body.data).toBeUndefined();
     expect(supabaseAdminAuthMock.updateUserById).not.toHaveBeenCalled();
   });
 
-  it('sets the password of the account the code belongs to, and logs in', async () => {
-    supabaseAuthMock.verifyOtp.mockResolvedValue({ data: { user: { id: 'supabase-uid-1' }, session: {} }, error: null });
+  it('swaps a right code for a token, without logging in yet', async () => {
+    const right = rightCode();
+    supabaseAuthMock.verifyOtp.mockResolvedValue(right);
+
+    const res = await post('verify-reset-code', { email: 'jane@example.com', code: '123456' });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toEqual({ resetToken: right.data.session.access_token });
+    expect(String(res.headers['set-cookie'])).not.toContain('refreshToken');
+    expect(supabaseAuthMock.verifyOtp).toHaveBeenCalledWith({
+      email: 'jane@example.com',
+      token: '123456',
+      type: 'recovery',
+    });
+    expect(supabaseAdminAuthMock.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['new-password', { resetToken: tokenFrom('otp') }],
+    ['reset-password', { email: 'jane@example.com', code: '123456' }],
+  ])('%s sets the password of the account the code belongs to, and logs in', async (path, proof) => {
+    supabaseAuthMock.verifyOtp.mockResolvedValue(rightCode());
+    supabaseAuthMock.getUser.mockResolvedValue(jane);
     supabaseAdminAuthMock.updateUserById.mockResolvedValue({ data: {}, error: null });
     supabaseAuthMock.signInWithPassword.mockResolvedValue({
       data: { user: { id: 'supabase-uid-1' }, session: { access_token: 'tok', refresh_token: 'fresh', expires_in: 3600 } },
@@ -226,30 +253,49 @@ describe('resetting a password with an emailed code', () => {
     });
     prismaMock.user.findUnique.mockResolvedValue(fakeDbUser as any);
 
-    const res = await post('reset-password', { email: 'jane@example.com', code: '123456', password: 'N3w-password' });
+    const res = await post(path, { ...proof, password: 'N3w-password' });
 
     expect(res.status).toBe(200);
     expect(res.body.data.accessToken).toBe('tok');
     expect(String(res.headers['set-cookie'])).toContain('refreshToken=fresh');
-    expect(supabaseAuthMock.verifyOtp).toHaveBeenCalledWith({
-      email: 'jane@example.com',
-      token: '123456',
-      type: 'recovery',
-    });
     expect(supabaseAdminAuthMock.updateUserById).toHaveBeenCalledWith('supabase-uid-1', { password: 'N3w-password' });
+    expect(supabaseAuthMock.signInWithPassword).toHaveBeenCalledWith({
+      email: 'jane@example.com',
+      password: 'N3w-password',
+    });
+  });
+
+  it.each([
+    ['of an ordinary login', tokenFrom('password'), jane],
+    ['from a code that was checked long ago', tokenFrom('otp', 11), jane],
+    ['that has set a password already', tokenFrom('otp'), { data: { user: null }, error: { code: 'session_not_found' } }],
+  ])('sets no password for a token %s', async (_which, resetToken, supabaseSays) => {
+    supabaseAuthMock.getUser.mockResolvedValue(supabaseSays);
+
+    const res = await post('new-password', { resetToken, password: 'N3w-password' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe('That took too long. Please ask for a new code.');
+    expect(supabaseAdminAuthMock.updateUserById).not.toHaveBeenCalled();
   });
 
   it('does not use up the code when the password or the code cannot be right', async () => {
     const good = { email: 'early@example.com', code: '123456', password: 'N3w-password' };
     expect((await post('reset-password', { ...good, password: 'short' })).status).toBe(422);
     expect((await post('reset-password', { ...good, code: '12 34' })).status).toBe(422);
+    expect((await post('verify-reset-code', { ...good, code: '12 34' })).status).toBe(422);
     expect(supabaseAuthMock.verifyOtp).not.toHaveBeenCalled();
   });
 
   it('stops guessing at one address, however many IPs it comes from', async () => {
     supabaseAuthMock.verifyOtp.mockResolvedValue(wrongCode);
+    // Both ways to try a code count together.
     const guess = (n: number, email: string) =>
-      post('reset-password', { email, code: String(100000 + n), password: 'N3w-password' }, `198.51.100.${n}`);
+      post(
+        n % 2 ? 'verify-reset-code' : 'reset-password',
+        { email, code: String(100000 + n), password: 'N3w-password' },
+        `198.51.100.${n}`
+      );
 
     for (let n = 1; n <= 10; n++) expect((await guess(n, 'victim@example.com')).status).toBe(400);
     expect((await guess(11, 'Victim@Example.com')).status).toBe(429);

@@ -60,7 +60,8 @@ Playlist (catalog-sourced, e.g. mood results) {
 | POST | `/auth/signup` | none | auth (10/15min) |
 | POST | `/auth/login` | none | auth (10/15min) |
 | POST | `/auth/forgot-password` | none | auth (10/15min), and 10/hour per email shared with the next one |
-| POST | `/auth/reset-password` | none | the same |
+| POST | `/auth/verify-reset-code` | none | the same |
+| POST | `/auth/new-password` | none | auth (10/15min) |
 | POST | `/auth/logout` | optional | global |
 | POST | `/auth/refresh` | none | global |
 | GET | `/auth/me` | required | global |
@@ -69,7 +70,9 @@ Playlist (catalog-sourced, e.g. mood results) {
 - **POST /auth/signup** — body: `{ email: string, username: string, password: string, displayName?: string, role?: 'USER'|'ARTIST' }` → `201`, `data`: created user profile + session tokens.
 - **POST /auth/login** — body: `{ email? or username?: string, password: string }` (one of email/username required) → `200`, `data`: user profile + session tokens.
 - **POST /auth/forgot-password** — body: `{ email: string }` → `200`, no `data`, also when the email has no account. Emails a 6-digit code that works once, for 5 minutes. `429` within a minute of the last code, `503` when no email can be sent (see RUNBOOK.md, "Password reset emails").
-- **POST /auth/reset-password** — body: `{ email: string, code: string, password: string }` → `200`, `data`: as for login. Sets the new password and ends every other login (an access token that is already out works until it expires, within the hour). `400` for a wrong or expired code.
+- **POST /auth/verify-reset-code** — body: `{ email: string, code: string }` → `200`, `data`: `{ resetToken: string }`. Uses up the code. `400` for a wrong or expired one.
+- **POST /auth/new-password** — body: `{ resetToken: string, password: string }` → `200`, `data`: as for login. Sets the new password and ends every other login (an access token that is already out works until it expires, within the hour). The token works once, for 10 minutes after the code was checked, then `400`.
+- **POST /auth/reset-password** — body: `{ email: string, code: string, password: string }`. Both steps at once, only for the Android app 0.2.0. Limits and answers as above.
 - **POST /auth/logout** — body: `{ refreshToken?: string }` → `200`.
 - **POST /auth/refresh** — body: `{ refreshToken: string }` → `200`, `data`: new session tokens plus `user` (current profile, resolved server-side so callers don't need a follow-up `GET /auth/me`; `null` if the profile lookup itself failed).
 - **GET /auth/me** — → `200`, `data`: current user profile.

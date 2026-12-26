@@ -91,9 +91,61 @@ router.post('/forgot-password', authLimiter, passwordResetLimiter, AuthControlle
 
 /**
  * @swagger
+ * /auth/verify-reset-code:
+ *   post:
+ *     summary: Swap the emailed code for a token that sets a new password
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - email
+ *               - code
+ *             properties:
+ *               email:
+ *                 type: string
+ *               code:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: OK
+ */
+router.post('/verify-reset-code', authLimiter, passwordResetLimiter, AuthController.verifyResetCode);
+
+/**
+ * @swagger
+ * /auth/new-password:
+ *   post:
+ *     summary: Set a new password with the token from /auth/verify-reset-code, and log in
+ *     tags: [Auth]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - resetToken
+ *               - password
+ *             properties:
+ *               resetToken:
+ *                 type: string
+ *               password:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: OK
+ */
+router.post('/new-password', authLimiter, AuthController.setNewPassword);
+
+/**
+ * @swagger
  * /auth/reset-password:
  *   post:
- *     summary: Set a new password with the emailed code, and log in
+ *     summary: Both steps at once, for the Android app 0.2.0
  *     tags: [Auth]
  *     requestBody:
  *       required: true
