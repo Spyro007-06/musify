@@ -12,6 +12,8 @@ The interface mixed pure black backgrounds, default system typography, small nav
 
 Fonts are bundled locally through `next/font/local`. Original SIL Open Font Licenses are in `public/fonts`. Existing emerald and indigo utilities alias the shared brand and accent palettes so older screens remain consistent.
 
+The player is the one place that leaves Midnight Mint: it takes its colours from the cover of the song (`hooks/use-cover-tint.ts`, the same rules as the app's `mobile/lib/tint.dart`). Only the hue is the cover's; lightness is fixed, so text keeps a contrast of at least 4.5. Covers without a colour get Midnight Mint.
+
 ## Logo
 
 Final asset: `public/brand/musify-mark.png`. A mint waveform arranged into an M-shaped silhouette on forest charcoal. `components/layout/brand.tsx` pairs the mark with the wordmark for navigation and authentication screens. The landing page uses the larger mark, and root metadata includes it as a browser icon. Existing installable-app icon metadata is preserved.

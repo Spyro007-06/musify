@@ -68,9 +68,9 @@ export function PlayerVolume({ className, sliderWidth = 'w-24' }: PlayerVolumePr
         className={cn('relative flex cursor-pointer touch-none items-center py-1 [@media(pointer:coarse)]:py-4', sliderWidth)}
       >
         {/* Track bar */}
-        <div className="h-1 w-full rounded-full bg-neutral-800 group-hover:h-1.5 transition-all overflow-hidden relative">
+        <div className="h-1 w-full rounded-full bg-white/15 group-hover:h-1.5 transition-all overflow-hidden relative">
           <div
-            className="h-full bg-white group-hover:bg-brand-500 rounded-full transition-colors"
+            className="h-full bg-white group-hover:bg-tint-accent rounded-full transition-colors"
             style={{ width: `${volumePercent}%` }}
           />
         </div>

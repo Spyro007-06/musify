@@ -88,7 +88,7 @@ export function AppShell({ children, className }: AppShellProps) {
           className={cn(
             'min-w-0 flex-1 overflow-y-auto p-4 md:p-6 md:pb-6 focus:outline-none',
             hasTrack
-              ? 'pb-[calc(8rem+env(safe-area-inset-bottom,0px))] short:pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
+              ? 'pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))] short:pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
               : 'pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]'
           )}
         >
