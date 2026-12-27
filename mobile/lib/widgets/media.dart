@@ -145,21 +145,22 @@ class SongTitle extends StatelessWidget {
 }
 
 class Heart extends StatelessWidget {
-  const Heart(this.track, {super.key, this.size = 20, this.area = 44});
+  const Heart(this.track, {super.key, this.size = 20, this.area = 44, this.color = neutral400, this.liked = brand400});
   final Track track;
   final double size, area;
+  final Color color, liked;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: likes,
     builder: (context, _) {
-      final liked = likes.has(track);
+      final on = likes.has(track);
       return IconTap(
-        liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-        label: liked ? 'Unlike' : 'Like',
+        on ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+        label: on ? 'Unlike' : 'Like',
         size: size,
         area: area,
-        color: liked ? brand400 : neutral400,
+        color: on ? liked : color,
         buzz: true,
         onTap: () => likes.toggle(track),
       );
@@ -169,18 +170,19 @@ class Heart extends StatelessWidget {
 
 /// A download arrow, a spinner while the song comes in, a tick once it's saved.
 class DownloadIcon extends StatelessWidget {
-  const DownloadIcon(this.track, {super.key, this.size = 20});
+  const DownloadIcon(this.track, {super.key, this.size = 20, this.color = neutral400, this.saved = brand400});
   final Track track;
   final double size;
+  final Color color, saved;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: downloads,
     builder: (context, _) => downloads.isComing(track.id)
-        ? Spinner(size: size)
+        ? Spinner(size: size, color: color)
         : downloads.has(track.id)
-        ? Icon(LucideIcons.circleCheck, size: size, color: brand400)
-        : Icon(LucideIcons.download, size: size, color: neutral400),
+        ? Icon(LucideIcons.circleCheck, size: size, color: saved)
+        : Icon(LucideIcons.download, size: size, color: color),
   );
 }
 

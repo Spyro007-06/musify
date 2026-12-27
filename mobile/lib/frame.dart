@@ -7,6 +7,7 @@ import 'downloads.dart';
 import 'models.dart';
 import 'screens/settings.dart';
 import 'theme.dart';
+import 'tint.dart';
 import 'widgets/basics.dart';
 import 'widgets/media.dart';
 import 'widgets/swipe.dart';
@@ -324,50 +325,45 @@ class MiniPlayer extends StatelessWidget {
     builder: (context, _) {
       final track = player.current;
       if (track == null) return const SizedBox.shrink();
-      return DecoratedBox(
-        decoration: const BoxDecoration(
-          color: neutral900,
-          border: Border(top: BorderSide(color: Color(0x1affffff))),
-        ),
-        child: Column(
-          children: [
-            ExcludeSemantics(
-              child: ValueListenableBuilder(
-                valueListenable: player.position,
-                builder: (_, position, _) => LinearProgressIndicator(
-                  value: _part(position.inMilliseconds, player.duration.inMilliseconds),
-                  minHeight: 3,
-                  color: brand500,
-                  backgroundColor: neutral700,
-                ),
-              ),
-            ),
-            Row(
-              children: [
-                Expanded(
-                  // Up for the whole player, sideways for another song.
-                  child: GestureDetector(
-                    onVerticalDragEnd: (drag) {
-                      if (drag.velocity.pixelsPerSecond.dy < -300) open('/player');
-                    },
-                    excludeFromSemantics: true,
-                    child: ClipRect(
-                      child: Swipe(
-                        onLeft: player.next,
-                        onRight: () => player.previous(restart: false),
-                        child: Tap(
-                          label: 'Open player. ${track.title}, ${track.artistNames}',
-                          onTap: () => open('/player'),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 56),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
-                              child: Row(
-                                spacing: 12,
-                                children: [
-                                  Cover(track.artwork, size: 40, icon: LucideIcons.disc3),
-                                  Expanded(child: SongTitle(track, size: 13.5, note: player.error)),
-                                ],
+      // In the colours of the cover, as the whole player that comes out of it.
+      return Tinted(
+        track.artwork,
+        builder: (context, tint) => Container(
+          margin: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+          clipBehavior: Clip.antiAlias,
+          decoration: ShapeDecoration(
+            color: tint.back,
+            shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(16)),
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    // Up for the whole player, sideways for another song.
+                    child: GestureDetector(
+                      onVerticalDragEnd: (drag) {
+                        if (drag.velocity.pixelsPerSecond.dy < -300) open('/player');
+                      },
+                      excludeFromSemantics: true,
+                      child: ClipRect(
+                        child: Swipe(
+                          onLeft: player.next,
+                          onRight: () => player.previous(restart: false),
+                          child: Tap(
+                            label: 'Open player. ${track.title}, ${track.artistNames}',
+                            onTap: () => open('/player'),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 56),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                                child: Row(
+                                  spacing: 12,
+                                  children: [
+                                    Cover(track.artwork, size: 40, icon: LucideIcons.disc3),
+                                    Expanded(child: SongTitle(track, size: 13.5, note: player.error)),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
@@ -375,20 +371,31 @@ class MiniPlayer extends StatelessWidget {
                       ),
                     ),
                   ),
-                ),
-                Heart(track),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, right: 12),
-                  child: PlayDisc(
-                    playing: player.playing,
-                    busy: player.waiting,
-                    fill: Colors.white,
-                    onTap: player.toggle,
+                  Heart(track, color: Colors.white, liked: tint.accent),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, right: 12),
+                    child: PlayDisc(
+                      playing: player.playing,
+                      busy: player.waiting,
+                      fill: tint.accent,
+                      onTap: player.toggle,
+                    ),
+                  ),
+                ],
+              ),
+              ExcludeSemantics(
+                child: ValueListenableBuilder(
+                  valueListenable: player.position,
+                  builder: (_, position, _) => LinearProgressIndicator(
+                    value: _part(position.inMilliseconds, player.duration.inMilliseconds),
+                    minHeight: 3,
+                    color: tint.accent,
+                    backgroundColor: const Color(0x24ffffff),
                   ),
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       );
     },

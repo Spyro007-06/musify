@@ -23,7 +23,7 @@ private fun Intent.key(): KeyEvent? =
 class MusifyAudioService : AudioService() {
     override fun onCreate() {
         super.onCreate()
-        answerDart(AudioServicePlugin.getFlutterEngine(this), applicationContext)
+        AudioServicePlugin.getFlutterEngine(this).plugins.add(Phone())
         try {
             val field = AudioService::class.java.getDeclaredField("mediaSession").apply { isAccessible = true }
             val session = field.get(this) as MediaSessionCompat

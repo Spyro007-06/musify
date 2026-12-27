@@ -394,8 +394,8 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
             children: [
               Pill('Create Playlist', icon: LucideIcons.plus, onTap: () => showPlaylistForm(context)),
               GhostPill(
-                'Import from a link',
-                icon: LucideIcons.link,
+                'Import a playlist',
+                icon: LucideIcons.import,
                 size: 14,
                 height: 44,
                 onTap: () => showImport(context),

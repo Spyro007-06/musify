@@ -13,7 +13,7 @@ const apiAddress = String.fromEnvironment('API', defaultValue: 'https://musify-a
 final website = Uri.parse(apiAddress).origin;
 
 /// This app's version, as in pubspec.yaml.
-const version = '0.3.0';
+const version = '0.4.0';
 
 class ApiError implements Exception {
   const ApiError(this.status, this.message);
@@ -250,6 +250,8 @@ class Api extends ChangeNotifier {
             path.contains('/import/') ||
             path.startsWith('/ai/') ||
             path.startsWith('/user/'));
+    // Screenshots take long to send, and matching a hundred songs takes long to answer.
+    final patience = Duration(minutes: path.contains('/import/') ? 3 : 1);
     for (var attempt = 0; ; attempt++) {
       final int status;
       final String text;
@@ -264,7 +266,7 @@ class Api extends ChangeNotifier {
         if (access != null) request.headers.set('authorization', 'Bearer $access');
         if (method != 'GET' && _csrf != null) request.headers.set('x-csrf-token', _csrf!);
         if (body != null) request.add(utf8.encode(jsonEncode(body)));
-        final response = await request.close().timeout(const Duration(seconds: 60));
+        final response = await request.close().timeout(patience);
         text = await utf8.decodeStream(response).timeout(const Duration(seconds: 30));
         status = response.statusCode;
         for (final cookie in response.headers['set-cookie'] ?? const <String>[]) {

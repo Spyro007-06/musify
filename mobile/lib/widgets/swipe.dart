@@ -6,8 +6,12 @@ import '../theme.dart';
 /// Follows a finger sideways, and does something when it was pulled far enough. Buttons do the same things elsewhere:
 /// not everyone can swipe.
 class Swipe extends StatefulWidget {
-  const Swipe({super.key, this.onLeft, this.onRight, this.behind, required this.child});
+  const Swipe({super.key, this.onLeft, this.onRight, this.behind, this.before, this.after, required this.child});
   final VoidCallback? onLeft, onRight;
+
+  /// What lies to the left and right of [child], for one that has a size of its own. Each needs a key: when the child
+  /// becomes one of them, however that came, they move over together.
+  final Widget? before, after;
 
   /// Comes out from under [child], which then only moves a little. Without it, the next child comes in from the side.
   final Widget? behind;
@@ -20,6 +24,9 @@ class Swipe extends StatefulWidget {
 class _SwipeState extends State<Swipe> {
   double _moved = 0;
   bool _held = false, _allowed = false;
+
+  /// How far it was pulled when you let go, until the next frame.
+  double _left = 0;
 
   static const _enough = 72.0;
   VoidCallback? _action(double way) => way > 0 ? widget.onRight : widget.onLeft;
@@ -46,15 +53,20 @@ class _SwipeState extends State<Swipe> {
     setState(() {
       _held = false;
       _moved = 0;
+      _left = way;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _left = 0);
     if (!done) return;
     _action(way)!();
-    if (widget.behind != null || MediaQuery.disableAnimationsOf(context)) return;
-    // From the other side, then into its place.
-    setState(() {
-      _held = true;
-      _moved = -way.sign * context.size!.width;
-    });
+    if (widget.behind != null || widget.before != null || widget.after != null) return;
+    setState(() => _comeFrom(-way.sign));
+  }
+
+  /// In from the right (1) or the left (-1), and then into its place.
+  void _comeFrom(double side) {
+    if (MediaQuery.disableAnimationsOf(context)) return;
+    _held = true;
+    _moved = _left + side * MediaQuery.sizeOf(context).width;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       setState(() {
@@ -62,6 +74,15 @@ class _SwipeState extends State<Swipe> {
         _moved = 0;
       });
     });
+  }
+
+  @override
+  void didUpdateWidget(Swipe old) {
+    super.didUpdateWidget(old);
+    final now = widget.child.key;
+    if (now == null || now == old.child.key) return;
+    if (now == old.after?.key) _comeFrom(1);
+    if (now == old.before?.key) _comeFrom(-1);
   }
 
   @override
@@ -79,7 +100,19 @@ class _SwipeState extends State<Swipe> {
           curve: Curves.easeOut,
           transform: Matrix4.translationValues(_moved, 0, 0),
           color: widget.behind != null && _moved != 0 ? canvas : null,
-          child: widget.child,
+          child: widget.before == null && widget.after == null
+              ? widget.child
+              : Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    for (final (place, page) in [(-1.0, widget.before), (0.0, widget.child), (1.0, widget.after)])
+                      if (page != null)
+                        Positioned.fill(
+                          key: page.key,
+                          child: FractionalTranslation(translation: Offset(place, 0), child: page),
+                        ),
+                  ],
+                ),
         ),
       ],
     ),

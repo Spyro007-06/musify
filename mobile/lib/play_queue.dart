@@ -43,6 +43,12 @@ class PlayQueue {
   Track? get next =>
       queued.firstOrNull ?? upcoming.firstOrNull ?? (repeat == RepeatMode.all ? tracks.firstOrNull : null);
 
+  /// The place that [back] goes to. While a queued song plays, that's the song it interrupted.
+  int get _before => tracks.elementAtOrNull(index)?.id != current?.id ? index : index - 1;
+
+  /// The song before this one, if there is one.
+  Track? get previous => _before < 0 ? null : tracks.elementAtOrNull(_before);
+
   /// Plays [track]. With [context] (the list it was picked from) that list becomes the queue.
   void start(Track track, {List<Track>? context, String? source}) {
     current = track;
@@ -90,13 +96,12 @@ class PlayQueue {
     current = tracks.firstOrNull;
   }
 
-  /// Moves to the song before. False when there is none. While a queued song plays, that's the song it interrupted.
+  /// Moves to the song before. False when there is none.
   bool back() {
-    final interrupted = tracks.elementAtOrNull(index)?.id != current?.id;
-    final at = interrupted ? index : index - 1;
-    if (at < 0 || at >= tracks.length) return false;
+    final at = _before, track = previous;
+    if (track == null) return false;
     index = at;
-    current = tracks[at];
+    current = track;
     return true;
   }
 

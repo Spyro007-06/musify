@@ -68,10 +68,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
   void _options(Playlist playlist, {required bool canOrder}) => showSheet<void>(context, [
     SheetHead(LucideIcons.listMusic, playlist.title, 'Your playlist'),
     SheetRow(
-      const Icon(LucideIcons.link, size: 20, color: neutral400),
+      const Icon(LucideIcons.import, size: 20, color: neutral400),
       'Import songs',
       () => showImport(context, into: playlist),
-      detail: 'From a playlist in another music app',
+      detail: 'From another music app, by link or screenshots',
     ),
     SheetRow(
       const Icon(LucideIcons.pencil, size: 20, color: neutral400),
@@ -162,14 +162,14 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen> {
           box(
             Blank(
               mine
-                  ? 'Import songs from a playlist link, or tap “Add to playlist” in the menu of any song.'
+                  ? 'Import songs from another music app, or tap “Add to playlist” in the menu of any song.'
                   : 'The creator has not added any songs to this playlist yet.',
               title: 'This playlist is empty',
               icon: LucideIcons.listMusic,
               action: mine
                   ? Pill(
                       'Import songs',
-                      icon: LucideIcons.link,
+                      icon: LucideIcons.import,
                       onTap: () => showImport(context, into: playlist),
                     )
                   : null,
