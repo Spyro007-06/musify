@@ -76,22 +76,27 @@ export function MiniPlayer() {
         <div
           className={cn(
             'fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 md:hidden',
-            'h-14 bg-neutral-900/95 border-t border-white/10 px-3 flex items-center justify-between backdrop-blur-md shadow-lg shadow-black/50'
+            'h-14 bg-neutral-900/95 border-t border-white/10 px-3 flex items-center justify-between backdrop-blur-md shadow-lg shadow-black/50',
+            // Phone held sideways: one row at the bottom, menu on the left half, player on the right.
+            'short:left-1/2 short:bottom-0 short:h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] short:pb-[env(safe-area-inset-bottom,0px)] short:pr-[calc(0.75rem+env(safe-area-inset-right,0px))]'
           )}
         >
         {/* Mobile top thin progress indicator — a bare bar, not the full
             PlayerProgress (its thumb + hit-area need more than 4px of
             height and were getting clipped to invisible here). Tapping
-            the row already opens the expanded player's full seek bar. */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-neutral-700/80">
+            the row already opens the expanded player's full seek bar, so taps
+            go through this one: Safari gave them to the song behind it. */}
+        <div className="pointer-events-none absolute top-0 left-0 right-0 h-1 bg-neutral-700/80">
           <MobileProgressFill />
         </div>
 
         {/* Track info (Click opens expanded player) */}
-        <div
+        <button
+          type="button"
           onClick={openExpanded}
-          className="flex items-center gap-2.5 flex-1 min-w-0 pr-2 cursor-pointer"
+          className="flex h-full items-center gap-2.5 flex-1 min-w-0 pr-2 text-left"
         >
+          <span className="sr-only">Open player:</span>
           <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-md bg-neutral-800 shadow-sm">
             <ImageWithFallback
               src={artwork}
@@ -111,7 +116,7 @@ export function MiniPlayer() {
               {currentTrack ? artists : 'Select a track to play'}
             </p>
           </div>
-        </div>
+        </button>
 
         {/* Mobile Actions: Add to playlist + Like + Play/Pause */}
         <div className="flex items-center gap-1 shrink-0">
@@ -161,10 +166,10 @@ export function MiniPlayer() {
       <div
         role="region"
         aria-label="Audio Player"
-        className="hidden md:flex h-20 w-full shrink-0 border-t border-neutral-800/80 bg-neutral-950/95 px-4 lg:px-6 items-center justify-between select-none z-30"
+        className="hidden md:flex h-[calc(5rem+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] w-full shrink-0 border-t border-neutral-800/80 bg-neutral-950/95 px-4 lg:px-6 items-center justify-between select-none z-30"
       >
         {/* Left column: Track Info & Like Button */}
-        <div className="flex items-center gap-3.5 w-1/4 min-w-[200px] max-w-xs">
+        <div className="flex items-center gap-3.5 w-1/3 lg:w-1/4 max-w-xs">
           {currentTrack ? (
             <>
               <div
@@ -213,7 +218,7 @@ export function MiniPlayer() {
                 onClick={() => setPlaylistTrack(currentTrack)}
                 aria-label="Add to playlist"
                 title="Add to playlist"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
+                className="hidden lg:flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
               >
                 <ListPlus className="h-4 w-4" />
               </button>
@@ -238,7 +243,7 @@ export function MiniPlayer() {
         </div>
 
         {/* Right column: Queue Toggle, Volume Slider, Expand Button */}
-        <div className="flex items-center justify-end gap-3 w-1/4 min-w-[200px] max-w-xs">
+        <div className="flex shrink-0 items-center justify-end gap-2 lg:min-w-[300px]">
           {/* Lyrics: opens the full player on its lyrics view */}
           <button
             type="button"
@@ -286,7 +291,7 @@ export function MiniPlayer() {
           </button>
 
           {/* Volume Control */}
-          <PlayerVolume />
+          <PlayerVolume sliderWidth="hidden lg:flex w-24" />
 
           {/* Expand Fullscreen Button */}
           <button

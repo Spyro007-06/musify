@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { noGlide } from '@/lib/utils/no-glide';
 
 const DISMISS_PX = 120; // dragged at least this far: close
 const FLICK_PX_PER_MS = 0.6; // or flicked down at least this fast
@@ -21,6 +22,7 @@ export function useSwipeDown(onDismiss: () => void) {
   };
 
   const handlers = {
+    ref: noGlide,
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       if (e.pointerType !== 'touch') return;
       start.current = { y: e.clientY, t: performance.now(), id: e.pointerId, dragging: false };

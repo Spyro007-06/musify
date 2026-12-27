@@ -4,6 +4,7 @@ import * as React from 'react';
 import Link from 'next/link';
 import { User as UserIcon, Settings, LogOut, ChevronDown } from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
+import { useOutsidePress } from '@/hooks/use-outside-press';
 import { User } from '@/types/user';
 import { cn } from '@/lib/utils/cn';
 
@@ -14,23 +15,8 @@ interface UserMenuProps {
 
 export function UserMenu({ user, className }: UserMenuProps) {
   const [isOpen, setIsOpen] = React.useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
+  const menuRef = useOutsidePress<HTMLDivElement>(isOpen, () => setIsOpen(false));
   const { logout } = useAuth();
-
-  // Close menu on click outside
-  React.useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isOpen]);
 
   // Close menu on Escape key
   React.useEffect(() => {

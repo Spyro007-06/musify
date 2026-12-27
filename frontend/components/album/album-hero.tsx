@@ -6,6 +6,7 @@ import { Play, Pause, Shuffle, Share2, Disc3, Clock, Music2 } from 'lucide-react
 import { Album } from '@/types/album';
 import { ImageWithFallback } from '@/components/ui/image-with-fallback';
 import { usePlayerStore } from '@/stores/player-store';
+import { shareLink } from '@/lib/utils/share-link';
 import { cn } from '@/lib/utils/cn';
 
 interface AlbumHeroProps {
@@ -17,8 +18,6 @@ export function AlbumHero({ album }: AlbumHeroProps) {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const playFrom = usePlayerStore((s) => s.playFrom);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
-
-  const [copied, setCopied] = React.useState(false);
 
   const artwork = album.artwork;
   const tracks = React.useMemo(() => album.tracks || [], [album.tracks]);
@@ -72,17 +71,8 @@ export function AlbumHero({ album }: AlbumHeroProps) {
     playFrom(album.title, tracks[randomIndex], tracks);
   };
 
-  const handleShareClick = async () => {
-    try {
-      if (typeof window !== 'undefined') {
-        await navigator.clipboard.writeText(window.location.href);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      }
-    } catch {
-      // Fallback
-    }
-  };
+  const handleShareClick = () =>
+    shareLink({ title: album.title, text: `Listen to "${album.title}" on MUSIFY`, url: window.location.href }, 'Link copied.');
 
   // Artist rendering helper
   const renderArtistLink = () => {
@@ -94,7 +84,7 @@ export function AlbumHero({ album }: AlbumHeroProps) {
       return (
         <Link
           href={`/artists/${artistId}`}
-          className="font-semibold text-white hover:text-brand-400 hover:underline transition-colors"
+          className="relative before:absolute before:-inset-2 before:content-[''] font-semibold text-white hover:text-brand-400 hover:underline transition-colors"
         >
           {artistName}
         </Link>
@@ -107,7 +97,7 @@ export function AlbumHero({ album }: AlbumHeroProps) {
   const albumType = (album.type || 'ALBUM').toUpperCase();
 
   return (
-    <div className="relative -mx-4 -mt-6 sm:-mx-8 sm:-mt-8 mb-8 overflow-hidden rounded-b-3xl bg-neutral-950 border-b border-white/10">
+    <div className="relative -mx-4 -mt-4 md:-mx-6 md:-mt-6 mb-8 overflow-hidden rounded-b-3xl bg-neutral-950 border-b border-white/10">
       {/* Ambient backdrop blur */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         {artwork ? (
@@ -131,7 +121,7 @@ export function AlbumHero({ album }: AlbumHeroProps) {
         <div className="flex flex-col sm:flex-row items-center sm:items-end gap-6 sm:gap-8 max-w-7xl mx-auto">
           {/* Album Artwork with subtle vinyl peek effect */}
           <div className="relative group shrink-0">
-            <div className="relative aspect-square w-44 sm:w-52 md:w-60 lg:w-64 overflow-hidden rounded-2xl ring-2 ring-white/10 shadow-2xl bg-neutral-900">
+            <div className="relative aspect-square w-44 sm:w-52 md:w-48 lg:w-64 overflow-hidden rounded-2xl ring-2 ring-white/10 shadow-2xl bg-neutral-900">
               <ImageWithFallback
                 src={artwork}
                 alt={album.title}
@@ -159,7 +149,7 @@ export function AlbumHero({ album }: AlbumHeroProps) {
             </div>
 
             {/* Album Title */}
-            <h1 className="text-2xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-white tracking-tight leading-tight mb-3 drop-shadow-md break-words">
+            <h1 className="text-2xl sm:text-4xl md:text-3xl lg:text-5xl xl:text-6xl font-black text-white tracking-tight leading-tight mb-3 drop-shadow-md break-words">
               {album.title}
             </h1>
 
@@ -243,11 +233,6 @@ export function AlbumHero({ album }: AlbumHeroProps) {
                 title="Share Album"
               >
                 <Share2 className="h-5 w-5" />
-                {copied && (
-                  <span className="absolute -top-8 px-2 py-0.5 rounded bg-brand-500 text-[10px] font-bold text-black shadow animate-in fade-in zoom-in duration-150">
-                    Copied!
-                  </span>
-                )}
               </button>
             </div>
           </div>

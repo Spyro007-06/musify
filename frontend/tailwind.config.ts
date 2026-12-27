@@ -1,5 +1,6 @@
 import type { Config } from 'tailwindcss';
 import colors from 'tailwindcss/colors';
+import plugin from 'tailwindcss/plugin';
 
 const mint = {
   50: '#eefcf6', 100: '#d5f8e9', 200: '#aff0d6',
@@ -18,6 +19,12 @@ const config: Config = {
   ],
   theme: {
     extend: {
+      screens: {
+        // A phone held sideways is as wide as a tablet but under 500px tall: it keeps the phone layout,
+        // and `short:` packs that layout into the height it has.
+        md: { raw: '(min-width: 768px) and (min-height: 500px), (min-width: 768px) and (pointer: fine)' },
+        short: { raw: '(max-height: 499px) and (pointer: coarse)' },
+      },
       fontFamily: {
         sans: ['var(--font-body)', 'Segoe UI', 'sans-serif'],
         display: ['var(--font-display)', 'Segoe UI', 'sans-serif'],
@@ -43,7 +50,12 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [
+    // When the song row itself is wide, whatever the screen is: lists sit in two columns next to the sidebar on an iPad.
+    // 460px, not counting the row's padding: a 768px iPad gets the narrow row, a 1280px laptop in two columns the wide one.
+    // Safari before 16 doesn't know @container, so it always shows the narrow row, which fits everywhere.
+    plugin(({ addVariant }) => addVariant('wide-row', '@container (min-width: 460px)')),
+  ],
 };
 
 export default config;

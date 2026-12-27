@@ -43,10 +43,35 @@ export function Dialog({ isOpen, onClose, labelledBy, isBusy, trapFocus, maxWidt
     };
   }, [isOpen, isBusy, onClose]);
 
+  // Phones draw the keyboard over the page, so fit the dialog into the part of the screen that is left.
+  const [visibleArea, setVisibleArea] = React.useState<{ top: number; height: number }>();
+  React.useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!isOpen || !viewport) return;
+    const update = () => {
+      const isZoomed = viewport.scale > 1.01;
+      setVisibleArea(isZoomed ? undefined : { top: viewport.offsetTop, height: viewport.height });
+    };
+    viewport.addEventListener('resize', update);
+    viewport.addEventListener('scroll', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      viewport.removeEventListener('scroll', update);
+      setVisibleArea(undefined);
+    };
+  }, [isOpen]);
+  React.useEffect(() => {
+    if (visibleArea) dialogRef.current?.querySelector(':focus')?.scrollIntoView({ block: 'nearest' });
+  }, [visibleArea, dialogRef]);
+
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      style={visibleArea}
+      // !m-0: dialogs sit inside pages that space their children out, which pushed this one down.
+      className="fixed inset-0 z-50 !m-0 flex items-center justify-center pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
+    >
       <div
         className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"
         onClick={() => !isBusy && onClose()}
@@ -58,7 +83,7 @@ export function Dialog({ isOpen, onClose, labelledBy, isBusy, trapFocus, maxWidt
         aria-labelledby={labelledBy}
         className={cn(
           'relative z-10 w-full rounded-2xl border border-white/10 bg-neutral-900/95 p-6 shadow-2xl backdrop-blur-xl',
-          'animate-in fade-in zoom-in-95 duration-200 max-h-[90dvh] overflow-y-auto',
+          'animate-in fade-in zoom-in-95 duration-200 max-h-full overflow-y-auto overscroll-contain',
           maxWidth,
           className
         )}

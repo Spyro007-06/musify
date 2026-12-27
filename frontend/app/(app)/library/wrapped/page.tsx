@@ -336,7 +336,7 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
       role="region"
       aria-roledescription="carousel"
       aria-label={`Your ${year} Wrapped`}
-      className="fixed inset-0 z-[55] flex flex-col overflow-hidden bg-canvas px-5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] pt-[calc(1rem+env(safe-area-inset-top,0px))] text-neutral-50 outline-none"
+      className="fixed inset-0 z-[55] flex flex-col overflow-hidden bg-canvas pl-[calc(1.25rem+env(safe-area-inset-left,0px))] pr-[calc(1.25rem+env(safe-area-inset-right,0px))] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] short:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] short:pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pt-[calc(1rem+env(safe-area-inset-top,0px))] text-neutral-50 outline-none"
     >
       {/* Ambient light: the top song's cover, blurred, under a glow that changes colour per slide. */}
       {/* overflow-hidden: the scaled cover would otherwise widen the page and let it slide sideways. */}
@@ -388,7 +388,7 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
         </IconButton>
       </div>
 
-      <div className="relative mx-auto flex w-full max-w-md flex-1 select-none flex-col overflow-y-auto py-6" onClick={slides ? onTap : undefined}>
+      <div className="relative mx-auto flex w-full max-w-md short:max-w-3xl flex-1 select-none flex-col overflow-y-auto overflow-x-hidden py-1 sm:py-6 short:py-2" onClick={slides ? onTap : undefined}>
         {isPending ? (
           <div className="my-auto flex flex-col items-center gap-3 text-neutral-400" role="status">
             <Loader2 className="h-6 w-6 animate-spin" />
@@ -417,7 +417,7 @@ export default function WrappedPage({ searchParams }: { searchParams: Promise<{ 
               <button
                 type="button"
                 onClick={() => go(1)}
-                className={`mt-2 inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-canvas shadow-[0_0_40px_rgba(52,211,153,.45)] hover:scale-[1.03] motion-safe:transition-transform ${RISE}`}
+                className={`!mt-4 inline-flex h-12 items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-canvas shadow-[0_0_40px_rgba(52,211,153,.45)] hover:scale-[1.03] motion-safe:transition-transform ${RISE}`}
                 style={rise(3)}
               >
                 <Play className="h-4 w-4 fill-current" />
@@ -481,9 +481,9 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
 function SlideView({ slide, position, children }: { slide: Slide; position: string; children?: React.ReactNode }) {
   const plain = slide.id === 'summary' || slide.id === 'persona';
   return (
-    <section aria-roledescription="slide" aria-label={position} className="my-auto space-y-6">
-      {slide.extra && <div className={RISE}>{slide.extra}</div>}
-      <div className="space-y-2">
+    <section aria-roledescription="slide" aria-label={position} className="my-auto space-y-4 sm:space-y-6 short:flex short:items-center short:gap-8 short:space-y-0">
+      {slide.extra && <div className={`short:w-2/5 short:shrink-0 ${RISE}`}>{slide.extra}</div>}
+      <div className="min-w-0 flex-1 space-y-2">
         <p className={`text-sm font-semibold uppercase tracking-[0.2em] text-brand-300 ${RISE}`} style={rise(0)}>
           {slide.id === 'persona' && <Sparkles className="mr-1.5 inline h-4 w-4 align-[-2px]" aria-hidden />}
           {slide.eyebrow}
@@ -516,7 +516,7 @@ function SlideView({ slide, position, children }: { slide: Slide; position: stri
         {children}
       </div>
       {slide.items && slide.items.length > 0 && (
-        <ul className={plain ? 'grid gap-2' : 'space-y-2'}>
+        <ul className={`min-w-0 flex-1 ${plain ? 'grid gap-2' : 'space-y-2'}`}>
           {slide.items.map((item, i) => (
             <li
               key={i}

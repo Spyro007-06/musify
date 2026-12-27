@@ -3,6 +3,7 @@ import { RealtimeChannel, RealtimeClient } from '@supabase/realtime-js';
 import { Track } from '@/types/track';
 import { setFollowingHost, usePlayerStore } from '@/stores/player-store';
 import { useAuthStore } from '@/stores/auth-store';
+import { shareLink } from '@/lib/utils/share-link';
 import { toast } from '@/stores/toast-store';
 
 /**
@@ -206,22 +207,11 @@ export function leaveSession() {
 }
 
 /** The invite link through the share sheet (WhatsApp…), or copied where there's none. */
-export async function shareInvite(code: string) {
-  const url = inviteLink(code);
-  try {
-    if (navigator.share) {
-      await navigator.share({ title: 'Listen with me on Musify', text: 'Join me on Musify and hear what I’m playing:', url });
-      return;
-    }
-  } catch (err) {
-    if ((err as Error)?.name === 'AbortError') return; // closed the share sheet
-  }
-  try {
-    await navigator.clipboard.writeText(url);
-    toast.success('Invite link copied. Send it to your friends.');
-  } catch {
-    toast.info(url);
-  }
+export function shareInvite(code: string) {
+  return shareLink(
+    { title: 'Listen with me on Musify', text: 'Join me on Musify and hear what I’m playing:', url: inviteLink(code) },
+    'Invite link copied. Send it to your friends.'
+  );
 }
 
 /** A guest's "Add to queue" goes to the host's queue. False when not a guest. */

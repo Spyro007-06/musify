@@ -110,6 +110,7 @@ function SignupForm() {
           <input
             id="signup-email"
             type="email"
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
@@ -125,6 +126,10 @@ function SignupForm() {
           <input
             id="signup-username"
             type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             placeholder="Pick a unique username"
@@ -141,6 +146,7 @@ function SignupForm() {
           <input
             id="signup-displayName"
             type="text"
+            autoComplete="name"
             value={displayName}
             onChange={(e) => setDisplayName(e.target.value)}
             placeholder="Your public name"
@@ -156,22 +162,25 @@ function SignupForm() {
           <input
             id="signup-password"
             type="password"
+            autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="8+ chars, upper & lowercase, a number & symbol"
+            placeholder="Choose a password"
             disabled={isLoading}
             required
             aria-describedby="signup-password-hint"
             className="w-full rounded-md border border-neutral-700 bg-neutral-900 px-3 py-3 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-400 disabled:opacity-50"
           />
-          {password.length > 0 && (
-            <p
-              id="signup-password-hint"
-              className={`mt-1.5 text-xs ${isPasswordValid ? 'text-brand-400' : 'text-neutral-500'}`}
-            >
-              {isPasswordValid ? '✓ Strong enough' : `Still needs: ${missingPasswordRequirements.join(', ')}`}
-            </p>
-          )}
+          <p
+            id="signup-password-hint"
+            className={`mt-1.5 text-xs ${isPasswordValid ? 'text-brand-400' : 'text-neutral-400'}`}
+          >
+            {isPasswordValid
+              ? '✓ Strong enough'
+              : password
+                ? `Still needs: ${missingPasswordRequirements.join(', ')}`
+                : '8 or more characters, with upper and lowercase letters, a number and a symbol'}
+          </p>
         </div>
 
         <button
@@ -187,7 +196,7 @@ function SignupForm() {
         Already have an account?{' '}
         <Link
           href={`/login${redirectUrl !== '/home' ? `?redirect=${encodeURIComponent(redirectUrl)}` : ''}`}
-          className="font-semibold text-white underline hover:text-neutral-200"
+          className="relative before:absolute before:-inset-3 before:content-[''] font-semibold text-white underline hover:text-neutral-200"
         >
           Log in
         </Link>

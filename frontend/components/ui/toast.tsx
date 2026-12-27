@@ -85,7 +85,7 @@ export function ToastViewport() {
         'pointer-events-none fixed left-1/2 z-[60] flex w-full max-w-sm -translate-x-1/2 flex-col gap-2 px-4',
         isExpanded
           ? 'bottom-[calc(1.5rem+env(safe-area-inset-bottom,0px))]'
-          : 'bottom-28 md:bottom-24'
+          : 'bottom-[calc(7.5rem+env(safe-area-inset-bottom,0px))] short:bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-[calc(6rem+env(safe-area-inset-bottom,0px))]'
       )}
     >
       {toasts.map((t) => (

@@ -22,6 +22,8 @@ function getPageTitle(pathname: string): string {
   if (pathname === '/library/liked') return 'Liked Songs';
   if (pathname === '/library/recently-played') return 'Recently Played';
   if (pathname === '/library/playlists') return 'Playlists';
+  if (pathname === '/library/downloads') return 'Downloads';
+  if (pathname === '/library/stats') return 'Your Stats';
   if (pathname.startsWith('/artists/')) return 'Artist Profile';
   if (pathname.startsWith('/albums/')) return 'Album';
   if (pathname.startsWith('/playlists/')) return 'Playlist';
@@ -41,13 +43,14 @@ export function Topbar({ className }: { className?: string }) {
   return (
     <header
       className={cn(
-        'sticky top-0 z-20 flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] md:h-[calc(4rem+env(safe-area-inset-top,0px))] w-full items-center justify-between border-b border-neutral-800 bg-surface/90 px-4 pt-[env(safe-area-inset-top,0px)] md:px-6 backdrop-blur-md',
+        // Above the sticky bars, the player and the bottom menu, so an open dropdown covers them.
+        'sticky top-0 z-[45] flex h-[calc(3.5rem+env(safe-area-inset-top,0px))] short:h-[calc(3rem+env(safe-area-inset-top,0px))] md:h-[calc(4rem+env(safe-area-inset-top,0px))] w-full items-center justify-between border-b border-neutral-800 bg-surface/90 pl-[calc(1rem+env(safe-area-inset-left,0px))] pr-[calc(1rem+env(safe-area-inset-right,0px))] pt-[env(safe-area-inset-top,0px)] md:px-6 backdrop-blur-md',
         className
       )}
     >
       {/* Left: logo on mobile (sidebar already carries it on desktop) / page title on desktop */}
       <div className="flex items-center gap-3 shrink-0">
-        <Link href="/home" aria-label="Musify home" className="flex md:hidden hover:opacity-90">
+        <Link href="/home" aria-label="Musify home" className="flex py-2 md:hidden hover:opacity-90">
           <Brand size="sm" />
         </Link>
         <p className="hidden md:block text-lg font-bold text-white tracking-tight">
@@ -56,7 +59,7 @@ export function Topbar({ className }: { className?: string }) {
       </div>
 
       {/* Center: Search entry link (hidden on small mobile screens if on search page) */}
-      <div className="hidden sm:flex items-center max-w-xs w-full mx-4">
+      <div className="hidden sm:flex items-center max-w-xs w-full min-w-0 mx-4">
         <Link
           href="/search"
           aria-label="Go to search"

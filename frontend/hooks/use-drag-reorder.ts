@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import { noGlide } from '@/lib/utils/no-glide';
 
 interface DragState<K> {
   list: K;
@@ -23,6 +24,7 @@ export function useDragReorder<K extends string>(
   const [drag, setDrag] = React.useState<DragState<K> | null>(null);
 
   const handleProps = (list: K, index: number) => ({
+    ref: noGlide,
     onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
       const row = e.currentTarget.closest<HTMLElement>('[data-reorder-row]');
       if (!row) return;

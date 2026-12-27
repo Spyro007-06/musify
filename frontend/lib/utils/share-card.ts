@@ -1,3 +1,5 @@
+import { toast } from '@/stores/toast-store';
+
 /**
  * Makes a story card (app/wrapped-card) and opens the phone's share sheet
  * with it (Instagram, WhatsApp…); browsers that can't share files save the
@@ -13,7 +15,14 @@ export async function shareCard(payload: Record<string, unknown>, fileName: stri
   if (!res.ok) throw new Error(`card ${res.status}`);
   const file = new File([await res.blob()], fileName, { type: 'image/png' });
   if (navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title });
+    const share = () => navigator.share({ files: [file], title });
+    try {
+      await share();
+    } catch (err) {
+      // Phones open the share sheet only within 5 s of a tap: when making the card took longer, ask for another one.
+      if ((err as Error)?.name !== 'NotAllowedError') throw err;
+      toast.success('Your card is ready.', 0, { label: 'Share', onClick: () => void share().catch(() => {}) });
+    }
   } else {
     const url = URL.createObjectURL(file);
     Object.assign(document.createElement('a'), { href: url, download: file.name }).click();

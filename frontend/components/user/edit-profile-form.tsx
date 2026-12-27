@@ -283,7 +283,7 @@ export function EditProfileForm({
           <label className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
             Username
           </label>
-          <div className="rounded-xl bg-neutral-950/60 px-3.5 py-2.5 text-xs text-neutral-400 border border-white/5 select-all">
+          <div className="rounded-xl bg-neutral-950/60 px-3.5 py-2.5 text-xs text-neutral-400 border border-white/5 select-all break-all">
             @{user.username}
           </div>
           <p className="text-[10px] text-neutral-500">
@@ -295,7 +295,7 @@ export function EditProfileForm({
           <label className="text-xs font-semibold uppercase tracking-wider text-neutral-400">
             Email
           </label>
-          <div className="rounded-xl bg-neutral-950/60 px-3.5 py-2.5 text-xs text-neutral-400 border border-white/5 select-all">
+          <div className="rounded-xl bg-neutral-950/60 px-3.5 py-2.5 text-xs text-neutral-400 border border-white/5 select-all break-all">
             {user.email || 'No email attached'}
           </div>
           <p className="text-[10px] text-neutral-500">

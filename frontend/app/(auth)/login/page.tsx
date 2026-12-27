@@ -90,9 +90,13 @@ function LoginForm() {
           <input
             id="login-identifier"
             type="text"
+            autoComplete="username"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             value={identifier}
             onChange={(e) => setIdentifier(e.target.value)}
-            placeholder="Enter your email or username"
+            placeholder="Email or username"
             disabled={isLoading}
             className="w-full rounded-md border border-neutral-700 bg-neutral-900 px-3 py-3 text-sm text-white placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-brand-400 disabled:opacity-50"
           />
@@ -105,6 +109,7 @@ function LoginForm() {
           <input
             id="login-password"
             type="password"
+            autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="Enter your password"
@@ -136,7 +141,7 @@ function LoginForm() {
         Don&apos;t have an account?{' '}
         <Link
           href={`/signup${redirectUrl !== '/home' ? `?redirect=${encodeURIComponent(redirectUrl)}` : ''}`}
-          className="font-semibold text-white underline hover:text-neutral-200"
+          className="relative before:absolute before:-inset-3 before:content-[''] font-semibold text-white underline hover:text-neutral-200"
         >
           Sign up
         </Link>

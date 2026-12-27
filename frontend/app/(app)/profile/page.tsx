@@ -30,7 +30,7 @@ export default function ProfilePage() {
 
   if (isInitializing || (isLoading && !displayUser)) {
     return (
-      <div className="space-y-6 max-w-5xl mx-auto p-4 sm:p-6 animate-pulse">
+      <div className="space-y-6 max-w-5xl mx-auto lg:p-6 animate-pulse">
         {/* Skeleton Profile Header */}
         <div className="rounded-3xl bg-neutral-900/60 p-8 border border-white/5 space-y-4">
           <div className="flex items-center gap-6">
@@ -70,7 +70,7 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="space-y-8 max-w-5xl mx-auto p-4 sm:p-6 pb-24">
+    <div className="space-y-8 max-w-5xl mx-auto lg:p-6">
       {/* Profile Header Hero */}
       <ProfileHeader
         user={displayUser}

@@ -80,7 +80,7 @@ export function ExpandedPlayer() {
       aria-label="Expanded Music Player"
       aria-modal="true"
       style={swipe.style}
-      className="fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-neutral-900/90 via-neutral-950 to-black px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:p-8 backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-200 transition-transform ease-out"
+      className="fixed inset-0 z-50 flex flex-col bg-gradient-to-b from-neutral-900/90 via-neutral-950 to-black px-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:p-8 short:pl-[calc(1rem+env(safe-area-inset-left,0px))] short:pr-[calc(1rem+env(safe-area-inset-right,0px))] short:pt-[calc(0.5rem+env(safe-area-inset-top,0px))] short:pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] backdrop-blur-2xl animate-in fade-in zoom-in-95 duration-200 transition-transform ease-out"
     >
       {/* Background ambient artwork glow */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-30 blur-3xl">
@@ -152,15 +152,15 @@ export function ExpandedPlayer() {
         </div>
       </div>
 
-      {/* Main Center Area */}
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-center py-6 max-w-lg mx-auto w-full">
+      {/* Main Center Area (a phone held sideways: artwork or lyrics on the left, controls on the right) */}
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col items-center justify-center py-6 max-w-lg mx-auto w-full short:max-w-4xl short:flex-row short:gap-6 short:py-2">
         {/* Lyrics in place of the artwork when toggled on */}
         {lyricsOpen ? (
-          <LyricsPanel className="h-[min(420px,50dvh)] w-full max-w-[420px] px-1 [mask-image:linear-gradient(transparent,black_12%,black_88%,transparent)] py-10" />
+          <LyricsPanel className="max-h-[420px] min-h-0 w-full max-w-[420px] flex-1 short:h-full" />
         ) : (
           <div
             {...swipe.handlers}
-            className="relative aspect-square w-full max-w-[min(420px,calc(100dvh-24rem))] touch-none overflow-hidden rounded-2xl bg-neutral-900 shadow-2xl border border-white/10"
+            className="relative aspect-square w-full max-w-[min(420px,calc(100dvh-24rem))] short:h-full short:w-auto short:max-w-[45%] short:shrink-0 touch-none overflow-hidden rounded-2xl bg-neutral-900 shadow-2xl border border-white/10"
           >
             <ImageWithFallback
               src={artwork}
@@ -174,63 +174,65 @@ export function ExpandedPlayer() {
           </div>
         )}
 
-        {/* Track Title, Artist, and Like button */}
-        <div className="mt-8 flex items-center justify-between w-full px-2">
-          <div className="min-w-0 pr-4">
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white truncate">
-              {currentTrack.title}
-            </h2>
-            <p className="text-sm sm:text-base text-neutral-400 truncate mt-1">
-              {artists}
-            </p>
+        <div className="w-full shrink-0 short:w-auto short:min-w-0 short:flex-1">
+          {/* Track Title, Artist, and Like button */}
+          <div className="mt-8 short:mt-0 flex items-center justify-between w-full px-2">
+            <div className="min-w-0 pr-4">
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white truncate">
+                {currentTrack.title}
+              </h2>
+              <p className="text-sm sm:text-base text-neutral-400 truncate mt-1">
+                {artists}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsAddToPlaylistOpen(true)}
+                aria-label="Add to playlist"
+                className="flex h-11 w-11 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
+              >
+                <ListPlus className="h-5 w-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => downloadTrack(currentTrack)}
+                aria-label={isDownloaded ? 'Download (saved in Musify)' : 'Download'}
+                className="flex h-11 w-11 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
+              >
+                <DownloadIcon trackId={currentTrack?.id} className="h-5 w-5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleLikeToggle}
+                aria-label={isLiked ? 'Unlike' : 'Like'}
+                className={cn(
+                  'flex h-11 w-11 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500',
+                  isLiked && 'text-brand-400 hover:text-brand-300'
+                )}
+              >
+                <Heart className={cn('h-6 w-6', isLiked && 'fill-current')} />
+              </button>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setIsAddToPlaylistOpen(true)}
-              aria-label="Add to playlist"
-              className="flex h-11 w-11 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
-            >
-              <ListPlus className="h-5 w-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => downloadTrack(currentTrack)}
-              aria-label={isDownloaded ? 'Download (saved in Musify)' : 'Download'}
-              className="flex h-11 w-11 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500"
-            >
-              <DownloadIcon trackId={currentTrack?.id} className="h-5 w-5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleLikeToggle}
-              aria-label={isLiked ? 'Unlike' : 'Like'}
-              className={cn(
-                'flex h-11 w-11 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/5 transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500',
-                isLiked && 'text-brand-400 hover:text-brand-300'
-              )}
-            >
-              <Heart className={cn('h-6 w-6', isLiked && 'fill-current')} />
-            </button>
+          {/* Progress Slider */}
+          <div className="mt-4 sm:mt-6 w-full px-2">
+            <PlayerProgress />
           </div>
-        </div>
 
-        {/* Progress Slider */}
-        <div className="mt-4 sm:mt-6 w-full px-2">
-          <PlayerProgress />
-        </div>
+          {/* Big Controls */}
+          <div className="mt-4 sm:mt-6 flex items-center justify-center w-full">
+            <PlayerControls size="lg" />
+          </div>
 
-        {/* Big Controls */}
-        <div className="mt-4 sm:mt-6 flex items-center justify-center w-full">
-          <PlayerControls size="lg" />
-        </div>
-
-        {/* Volume Slider in bottom bar */}
-        <div className="mt-8 hidden sm:flex items-center justify-center w-full max-w-xs">
-          <PlayerVolume sliderWidth="w-48" />
+          {/* Volume Slider in bottom bar */}
+          <div className="mt-8 hidden sm:flex short:hidden items-center justify-center w-full max-w-xs mx-auto">
+            <PlayerVolume sliderWidth="w-48" />
+          </div>
         </div>
       </div>
 

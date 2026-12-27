@@ -85,7 +85,7 @@ function Card({ title, icon: Icon, children }: { title: string; icon: typeof Use
   return (
     <div className="mx-auto max-w-xl space-y-4 pt-4">
       <div className="flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-brand-500/15 text-brand-400">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-500/15 text-brand-400">
           <Icon className="h-5 w-5" />
         </div>
         <h1 className="text-2xl font-extrabold tracking-tight text-white">{title}</h1>

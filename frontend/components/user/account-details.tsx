@@ -95,7 +95,7 @@ export function AccountDetails({ user, className }: AccountDetailsProps) {
             <button
               type="button"
               onClick={handleCopyId}
-              className="inline-flex items-center gap-1 text-[11px] text-brand-400 hover:text-brand-300 transition-colors"
+              className="relative before:absolute before:-inset-3 before:content-[''] inline-flex items-center gap-1 text-[11px] text-brand-400 hover:text-brand-300 transition-colors"
             >
               {copiedId ? (
                 <>

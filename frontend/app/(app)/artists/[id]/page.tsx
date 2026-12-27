@@ -149,7 +149,7 @@ export default function ArtistPage({ params }: ArtistPageProps) {
             <button
               type="button"
               onClick={() => setShowAllTracks(!showAllTracks)}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-neutral-400 hover:text-white transition-colors"
+              className="relative before:absolute before:-inset-3 before:content-[''] inline-flex shrink-0 items-center gap-1.5 text-xs sm:text-sm font-semibold text-neutral-400 hover:text-white transition-colors"
             >
               {showAllTracks ? (
                 <>

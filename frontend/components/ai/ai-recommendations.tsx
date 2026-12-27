@@ -125,7 +125,7 @@ export function AiRecommendations({ className }: { className?: string }) {
             type="button"
             onClick={() => setSelectedMood('')}
             className={cn(
-              'px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors border select-none',
+              'px-3.5 py-2 rounded-full text-xs font-medium transition-colors border select-none',
               selectedMood === ''
                 ? 'bg-accent-600 text-white border-accent-500 shadow-md shadow-accent-950/50'
                 : 'bg-neutral-800/80 text-neutral-300 border-white/5 hover:bg-neutral-700 hover:text-white'
@@ -141,7 +141,7 @@ export function AiRecommendations({ className }: { className?: string }) {
                 type="button"
                 onClick={() => handleMoodSelect(mood)}
                 className={cn(
-                  'px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors border select-none',
+                  'px-3.5 py-2 rounded-full text-xs font-medium transition-colors border select-none',
                   isSelected
                     ? 'bg-accent-600 text-white border-accent-500 shadow-md shadow-accent-950/50'
                     : 'bg-neutral-800/80 text-neutral-300 border-white/5 hover:bg-neutral-700 hover:text-white'

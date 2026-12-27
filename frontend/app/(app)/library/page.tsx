@@ -269,7 +269,7 @@ export default function LibraryPage() {
         skeletonType="row"
         skeletonCount={6}
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5">
           {recentlyPlayed?.slice(0, 6).map((track, i) => (
             <TrackRow
               key={`recent-${track.id}-${i}`}
@@ -295,7 +295,7 @@ export default function LibraryPage() {
         skeletonType="row"
         skeletonCount={6}
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5">
           {likedSongs?.slice(0, 6).map((track, i) => (
             <TrackRow
               key={`liked-${track.id}-${i}`}

@@ -9,10 +9,10 @@ export function ArtistPageSkeleton() {
   return (
     <div className="space-y-12 animate-pulse">
       {/* Hero Skeleton */}
-      <div className="relative -mx-4 -mt-6 sm:-mx-8 sm:-mt-8 p-6 sm:p-12 md:p-16 rounded-b-3xl bg-neutral-900/40 border-b border-white/5">
+      <div className="relative -mx-4 -mt-4 md:-mx-6 md:-mt-6 p-6 sm:p-12 md:p-16 rounded-b-3xl bg-neutral-900/40 border-b border-white/5">
         <div className="flex flex-col md:flex-row items-center md:items-end gap-6 md:gap-8 max-w-7xl mx-auto">
           {/* Circular avatar */}
-          <Skeleton className="h-40 w-40 sm:h-48 sm:w-48 md:h-56 md:w-56 rounded-full shrink-0 bg-neutral-800" />
+          <Skeleton className="h-40 w-40 sm:h-48 sm:w-48 lg:h-56 lg:w-56 rounded-full shrink-0 bg-neutral-800" />
 
           {/* Meta text */}
           <div className="flex-1 space-y-4 text-center md:text-left w-full">

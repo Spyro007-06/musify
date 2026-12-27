@@ -17,13 +17,6 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
-/* iOS zooms the page into any focused field under 16px and doesn't zoom back. */
-@media (pointer: coarse) {
-  input, textarea, select {
-    font-size: 16px !important;
-  }
-}
-
 body {
   color: var(--foreground);
   background: var(--background);
@@ -93,6 +86,13 @@ body {
 @media (pointer: coarse) {
   input:not([type='range']), textarea, select {
     font-size: 16px !important;
+  }
+}
+
+/* Fingers need taller rows in a dropdown than a mouse does. */
+@media (pointer: coarse) {
+  [role^='menuitem'] {
+    min-height: 44px;
   }
 }
 

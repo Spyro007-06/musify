@@ -38,6 +38,7 @@ import { ErrorState } from '@/components/ui/error-state';
 import { Alert } from '@/components/ui/alert';
 import { Track } from '@/types/track';
 import { pluralize } from '@/lib/utils/pluralize';
+import { shareLink } from '@/lib/utils/share-link';
 import { toast } from '@/stores/toast-store';
 import { cn } from '@/lib/utils/cn';
 
@@ -149,27 +150,14 @@ export default function PlaylistDetailPage({ params }: PlaylistPageProps) {
     playFrom(playlist?.title || 'Playlist', track, tracks);
   };
 
-  const handleShare = async () => {
+  const handleShare = () => {
     if (!playlist) return;
     if (!playlist.isPublic) {
       toast.info('This playlist is private. Make it public in Edit details to share it.');
       return;
     }
     const url = `${window.location.origin}/playlists/${encodeURIComponent(playlist.id)}`;
-    if (navigator.share) {
-      try {
-        await navigator.share({ title: playlist.title, text: `Listen to "${playlist.title}" on MUSIFY`, url });
-        return;
-      } catch (err) {
-        if ((err as Error).name === 'AbortError') return; // closed the share sheet
-      }
-    }
-    try {
-      await navigator.clipboard.writeText(url);
-      toast.success('Link copied. Anyone with it can listen.');
-    } catch {
-      toast.error("Couldn't copy the link.");
-    }
+    shareLink({ title: playlist.title, text: `Listen to "${playlist.title}" on MUSIFY`, url }, 'Link copied. Anyone with it can listen.');
   };
 
   const handleRemoveTrack = async (track: Track) => {
@@ -236,7 +224,7 @@ export default function PlaylistDetailPage({ params }: PlaylistPageProps) {
         <button
           type="button"
           onClick={goBack}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-400 hover:text-white transition-colors"
+          className="relative before:absolute before:-inset-3.5 before:content-[''] inline-flex items-center gap-2 text-xs font-semibold text-neutral-400 hover:text-white transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back</span>
@@ -292,7 +280,7 @@ export default function PlaylistDetailPage({ params }: PlaylistPageProps) {
         <button
           type="button"
           onClick={goBack}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-400 hover:text-white transition-colors"
+          className="relative before:absolute before:-inset-3.5 before:content-[''] inline-flex items-center gap-2 text-xs font-semibold text-neutral-400 hover:text-white transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
           <span>Back</span>
@@ -348,7 +336,7 @@ export default function PlaylistDetailPage({ params }: PlaylistPageProps) {
               )}
             </div>
 
-            <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white break-words">
+            <h1 className="text-3xl sm:text-5xl md:text-3xl lg:text-5xl font-extrabold tracking-tight text-white break-words">
               {playlist.title}
             </h1>
 
@@ -374,8 +362,8 @@ export default function PlaylistDetailPage({ params }: PlaylistPageProps) {
       </div>
 
       {/* 2. Action Controls Bar */}
-      <div className="flex items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-3 sm:gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-3 px-1">
+        <div className="flex items-center gap-2 sm:gap-4">
           {hasTracks && !isReordering && (
             <button
               type="button"

@@ -76,7 +76,7 @@ function SettingsContent() {
   ];
 
   return (
-    <div className="max-w-5xl mx-auto p-4 sm:p-6 pb-24 space-y-8">
+    <div className="max-w-5xl mx-auto lg:p-6 space-y-8">
       {/* Header */}
       <div>
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
@@ -87,12 +87,12 @@ function SettingsContent() {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Navigation Sidebar / Segmented Bar */}
-        <aside className="md:col-span-4 lg:col-span-3">
+        <aside className="lg:col-span-4 xl:col-span-3">
           <nav
             aria-label="Settings navigation"
-            className="grid grid-cols-2 md:flex md:flex-col gap-1.5 rounded-2xl bg-neutral-900/40 p-2 border border-white/5"
+            className="grid grid-cols-2 lg:grid-cols-1 gap-1.5 rounded-2xl bg-neutral-900/40 p-2 border border-white/5"
           >
             {tabs.map((tab) => {
               const Icon = tab.icon;
@@ -103,7 +103,7 @@ function SettingsContent() {
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
-                    'flex min-h-11 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold md:whitespace-nowrap transition-all text-left select-none',
+                    'flex min-h-11 items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-all text-left select-none',
                     isActive
                       ? 'bg-brand-500 text-black shadow-md shadow-brand-950/50'
                       : 'text-neutral-400 hover:text-white hover:bg-white/5'
@@ -118,7 +118,7 @@ function SettingsContent() {
         </aside>
 
         {/* Tab Content Panel */}
-        <main className="md:col-span-8 lg:col-span-9">
+        <div className="lg:col-span-8 xl:col-span-9">
           {activeTab === 'preferences' && (
             <div className="space-y-6">
               <PreferencesForm />
@@ -129,7 +129,7 @@ function SettingsContent() {
           {activeTab === 'profile' && <EditProfileForm user={displayUser} />}
           {activeTab === 'account' && <AccountDetails user={displayUser} />}
           {activeTab === 'playback' && <PlaybackSettingsInfo />}
-        </main>
+        </div>
       </div>
     </div>
   );
@@ -137,21 +137,21 @@ function SettingsContent() {
 
 function SettingsSkeleton() {
   return (
-    <div className="max-w-5xl mx-auto p-4 sm:p-6 space-y-8 animate-pulse">
+    <div className="max-w-5xl mx-auto lg:p-6 space-y-8 animate-pulse">
       <div className="space-y-2">
         <Skeleton className="h-8 w-40 rounded bg-neutral-800" />
         <Skeleton className="h-4 w-64 rounded bg-neutral-800" />
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
-        <div className="md:col-span-4 lg:col-span-3 space-y-2">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="lg:col-span-4 xl:col-span-3 space-y-2">
           <Skeleton className="h-10 w-full rounded-xl bg-neutral-800" />
           <Skeleton className="h-10 w-full rounded-xl bg-neutral-800" />
           <Skeleton className="h-10 w-full rounded-xl bg-neutral-800" />
           <Skeleton className="h-10 w-full rounded-xl bg-neutral-800" />
         </div>
 
-        <div className="md:col-span-8 lg:col-span-9">
+        <div className="lg:col-span-8 xl:col-span-9">
           <Skeleton className="h-96 w-full rounded-2xl bg-neutral-800" />
         </div>
       </div>

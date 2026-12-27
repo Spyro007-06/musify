@@ -8,10 +8,10 @@ export function AlbumPageSkeleton() {
   return (
     <div className="space-y-8 animate-pulse">
       {/* Hero Skeleton */}
-      <div className="relative -mx-4 -mt-6 sm:-mx-8 sm:-mt-8 p-6 sm:p-12 md:p-16 rounded-b-3xl bg-neutral-900/40 border-b border-white/5">
+      <div className="relative -mx-4 -mt-4 md:-mx-6 md:-mt-6 p-6 sm:p-12 md:p-16 rounded-b-3xl bg-neutral-900/40 border-b border-white/5">
         <div className="flex flex-col sm:flex-row items-center sm:items-end gap-6 sm:gap-8 max-w-7xl mx-auto">
           {/* Square artwork */}
-          <Skeleton className="aspect-square w-44 sm:w-52 md:w-60 lg:w-64 rounded-2xl shrink-0 bg-neutral-800" />
+          <Skeleton className="aspect-square w-44 sm:w-52 md:w-48 lg:w-64 rounded-2xl shrink-0 bg-neutral-800" />
 
           {/* Meta details */}
           <div className="flex-1 space-y-4 text-center sm:text-left w-full">

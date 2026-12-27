@@ -170,6 +170,30 @@ describe('POST /api/auth/login', () => {
     expect(res.status).toBe(200);
     expect(res.body.data.accessToken).toBe('tok');
   });
+
+  it.each([
+    ['Jane', 'jane'],
+    ['jane', 'Jane'],
+    ['jane', 'jane'],
+  ])('finds the account when "%s" is typed for the username "%s"', async (typed, username) => {
+    const agent = request.agent(app);
+    const csrfToken = await getCsrfToken(agent);
+
+    supabaseAuthMock.signInWithPassword.mockResolvedValue({
+      data: { user: { id: 'supabase-uid-1' }, session: { access_token: 'tok', refresh_token: 'refresh', expires_in: 3600 } },
+      error: null,
+    });
+    prismaMock.user.findUnique.mockImplementation((async ({ where }: any) =>
+      where.supabaseId || where.username === username ? { ...fakeDbUser, username } : null) as any);
+
+    const res = await agent
+      .post('/api/auth/login')
+      .set('x-csrf-token', csrfToken)
+      .send({ username: typed, password: 'password123' });
+
+    expect(res.status).toBe(200);
+    expect(supabaseAuthMock.signInWithPassword).toHaveBeenCalledWith({ email: 'jane@example.com', password: 'password123' });
+  });
 });
 
 describe('resetting a password with an emailed code', () => {

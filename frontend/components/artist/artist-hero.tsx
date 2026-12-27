@@ -18,6 +18,7 @@ import { usePlayerStore } from '@/stores/player-store';
 import { useToggleFollowArtist } from '@/hooks/use-artist';
 import { offerAlerts } from '@/lib/push';
 import { ArtistAboutModal } from './artist-about-modal';
+import { shareLink } from '@/lib/utils/share-link';
 import { cn } from '@/lib/utils/cn';
 
 interface ArtistHeroProps {
@@ -32,7 +33,6 @@ export function ArtistHero({ artist, topTracks = [] }: ArtistHeroProps) {
   const togglePlay = usePlayerStore((s) => s.togglePlay);
 
   const [isAboutOpen, setIsAboutOpen] = React.useState(false);
-  const [copied, setCopied] = React.useState(false);
 
   const followMutation = useToggleFollowArtist(artist.id);
   const isFollowing = Boolean(artist.isFollowing);
@@ -67,17 +67,8 @@ export function ArtistHero({ artist, topTracks = [] }: ArtistHeroProps) {
     followMutation.mutate({ isFollowing }, { onSuccess: () => !isFollowing && offerAlerts(artist.name) });
   };
 
-  const handleShareClick = async () => {
-    try {
-      if (typeof window !== 'undefined') {
-        await navigator.clipboard.writeText(window.location.href);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-      }
-    } catch {
-      // Fallback
-    }
-  };
+  const handleShareClick = () =>
+    shareLink({ title: artist.name, text: `Listen to ${artist.name} on MUSIFY`, url: window.location.href }, 'Link copied.');
 
   const formatFollowers = (num: number) => {
     if (num >= 1_000_000) {
@@ -90,7 +81,7 @@ export function ArtistHero({ artist, topTracks = [] }: ArtistHeroProps) {
   };
 
   return (
-    <div className="relative -mx-4 -mt-6 sm:-mx-8 sm:-mt-8 mb-8 overflow-hidden rounded-b-3xl bg-neutral-950 border-b border-white/10">
+    <div className="relative -mx-4 -mt-4 md:-mx-6 md:-mt-6 mb-8 overflow-hidden rounded-b-3xl bg-neutral-950 border-b border-white/10">
       {/* Background Ambience / Backdrop Banner */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         {imageUrl ? (
@@ -114,7 +105,7 @@ export function ArtistHero({ artist, topTracks = [] }: ArtistHeroProps) {
         <div className="flex flex-col md:flex-row items-center md:items-end gap-6 md:gap-8 max-w-7xl mx-auto">
           {/* Artist Avatar Image */}
           <div className="relative group shrink-0">
-            <div className="relative h-40 w-40 sm:h-48 sm:w-48 md:h-56 md:w-56 overflow-hidden rounded-full ring-4 ring-white/10 shadow-2xl bg-neutral-850">
+            <div className="relative h-40 w-40 sm:h-48 sm:w-48 lg:h-56 lg:w-56 overflow-hidden rounded-full ring-4 ring-white/10 shadow-2xl bg-neutral-850">
               <ImageWithFallback
                 src={imageUrl}
                 alt={artist.name}
@@ -151,7 +142,7 @@ export function ArtistHero({ artist, topTracks = [] }: ArtistHeroProps) {
             </div>
 
             {/* Artist Name */}
-            <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-black text-white tracking-tight leading-none mb-3 drop-shadow-md break-words">
+            <h1 className="text-3xl sm:text-5xl md:text-4xl lg:text-6xl xl:text-7xl font-black text-white tracking-tight leading-none mb-3 drop-shadow-md break-words">
               {artist.name}
             </h1>
 
@@ -178,7 +169,7 @@ export function ArtistHero({ artist, topTracks = [] }: ArtistHeroProps) {
             </div>
 
             {/* Actions Bar */}
-            <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 sm:gap-4">
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 sm:gap-4">
               {/* Play All Button */}
               {topTracks.length > 0 && (
                 <button
@@ -186,7 +177,7 @@ export function ArtistHero({ artist, topTracks = [] }: ArtistHeroProps) {
                   onClick={handlePlayToggle}
                   aria-label={isCurrentArtistPlaying ? 'Pause' : 'Play all top tracks'}
                   className={cn(
-                    'flex h-12 sm:h-14 items-center gap-2.5 px-6 sm:px-8 rounded-full font-bold text-sm sm:text-base transition-all duration-200 shadow-lg select-none',
+                    'flex h-12 sm:h-14 items-center gap-2.5 px-5 sm:px-8 rounded-full font-bold text-sm sm:text-base transition-all duration-200 shadow-lg select-none',
                     'bg-brand-500 text-black hover:bg-brand-400 hover:scale-105 active:scale-95 shadow-brand-950/50'
                   )}
                 >
@@ -211,7 +202,7 @@ export function ArtistHero({ artist, topTracks = [] }: ArtistHeroProps) {
                 disabled={followMutation.isPending}
                 aria-label={isFollowing ? `Unfollow ${artist.name}` : `Follow ${artist.name}`}
                 className={cn(
-                  'flex h-12 sm:h-14 items-center gap-2 px-5 sm:px-6 rounded-full font-semibold text-sm transition-all duration-200 border select-none',
+                  'flex h-12 sm:h-14 items-center gap-2 px-4 sm:px-6 rounded-full font-semibold text-sm transition-all duration-200 border select-none',
                   isFollowing
                     ? 'bg-transparent text-white border-white/30 hover:border-white hover:bg-white/5'
                     : 'bg-white text-black border-white hover:bg-neutral-200 hover:scale-105 active:scale-95',
@@ -233,32 +224,28 @@ export function ArtistHero({ artist, topTracks = [] }: ArtistHeroProps) {
                 )}
               </button>
 
-              {/* About Button */}
-              <button
-                type="button"
-                onClick={() => setIsAboutOpen(true)}
-                aria-label="Artist Information and Biography"
-                className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-900/80 border border-white/10 text-neutral-300 hover:text-white hover:border-white/30 hover:bg-neutral-800 transition-colors"
-                title="About Artist"
-              >
-                <Info className="h-5 w-5" />
-              </button>
+              {/* About and Share stay together when the row wraps */}
+              <div className="flex gap-2 sm:gap-4">
+                <button
+                  type="button"
+                  onClick={() => setIsAboutOpen(true)}
+                  aria-label="Artist Information and Biography"
+                  className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-900/80 border border-white/10 text-neutral-300 hover:text-white hover:border-white/30 hover:bg-neutral-800 transition-colors"
+                  title="About Artist"
+                >
+                  <Info className="h-5 w-5" />
+                </button>
 
-              {/* Share Button */}
-              <button
-                type="button"
-                onClick={handleShareClick}
-                aria-label="Share artist link"
-                className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-900/80 border border-white/10 text-neutral-300 hover:text-white hover:border-white/30 hover:bg-neutral-800 transition-colors relative"
-                title="Share Artist"
-              >
-                <Share2 className="h-5 w-5" />
-                {copied && (
-                  <span className="absolute -top-8 px-2 py-0.5 rounded bg-brand-500 text-[10px] font-bold text-black shadow animate-in fade-in zoom-in duration-150">
-                    Copied!
-                  </span>
-                )}
-              </button>
+                <button
+                  type="button"
+                  onClick={handleShareClick}
+                  aria-label="Share artist link"
+                  className="flex h-12 w-12 items-center justify-center rounded-full bg-neutral-900/80 border border-white/10 text-neutral-300 hover:text-white hover:border-white/30 hover:bg-neutral-800 transition-colors relative"
+                  title="Share Artist"
+                >
+                  <Share2 className="h-5 w-5" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -137,10 +137,12 @@ export class AuthService {
 
     // If the input doesn't look like an email, look up the email by username
     if (!emailOrUsername.includes('@')) {
-      const found = await prisma.user.findUnique({
-        where: { username: emailOrUsername },
-        select: { email: true, isActive: true, deletedAt: true },
-      });
+      const byUsername = (username: string) =>
+        prisma.user.findUnique({ where: { username }, select: { email: true, isActive: true, deletedAt: true } });
+      // iPhones capitalise the first letter by themselves, at sign-up or at sign-in.
+      const first = emailOrUsername.charAt(0);
+      const flipped = first === first.toUpperCase() ? first.toLowerCase() : first.toUpperCase();
+      const found = (await byUsername(emailOrUsername)) ?? (await byUsername(flipped + emailOrUsername.slice(1)));
       if (!found || found.deletedAt) {
         throw ApiError.unauthorized(ERROR_MESSAGES.INVALID_CREDENTIALS);
       }

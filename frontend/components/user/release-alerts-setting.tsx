@@ -50,7 +50,7 @@ export function ReleaseAlertsSetting() {
           aria-checked={on}
           disabled={busy || state === 'checking' || state === 'blocked' || state === 'unsupported'}
           onClick={toggle}
-          className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors disabled:opacity-40 ${on ? 'bg-brand-500' : 'bg-neutral-800'}`}
+          className={`relative before:absolute before:-inset-2.5 before:content-[''] inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors disabled:opacity-40 ${on ? 'bg-brand-500' : 'bg-neutral-800'}`}
         >
           <span
             className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${on ? 'translate-x-5' : 'translate-x-0'}`}

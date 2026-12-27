@@ -46,7 +46,7 @@ export function MusicSection({
 
     if (skeletonType === 'row') {
       return (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
           {items.map((_, i) => (
             <TrackRowSkeleton key={i} />
           ))}
@@ -96,7 +96,7 @@ export function MusicSection({
         {seeAllHref && (
           <Link
             href={seeAllHref}
-            className="group flex items-center gap-1 text-xs sm:text-sm font-semibold text-neutral-400 hover:text-brand-400 transition-colors"
+            className="group relative before:absolute before:-inset-3 before:content-[''] flex shrink-0 items-center gap-1 text-xs sm:text-sm font-semibold text-neutral-400 hover:text-brand-400 transition-colors"
           >
             <span>See all</span>
             <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
