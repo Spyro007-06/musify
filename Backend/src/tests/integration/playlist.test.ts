@@ -203,6 +203,30 @@ describe('POST /api/playlists/import/spotify', () => {
     expect((prismaMock.playlist.create.mock.calls[0][0] as any).data.description).toBe('Imported from Deezer.');
   });
 
+  it('reads YouTube titles in either order, and the page again when it came without its songs', async () => {
+    const page = (titles: string[]) =>
+      `<script>var ytInitialData = ${JSON.stringify({
+        contents: titles.map((content) => ({
+          lockupViewModel: { contentType: 'LOCKUP_CONTENT_TYPE_VIDEO', metadata: { lockupMetadataViewModel: { title: { content } } } },
+        })),
+      })};</script>`;
+    fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(new Response(page([])))
+      .mockResolvedValueOnce(new Response(page(['Shakira - Dai Dai', 'GUZARISH - SATINDER SARTAAJ', 'Movie - Nobody Has This'])));
+    saavnMock.findSongByDuration.mockImplementation(async (_q: string, _d: number, _a: unknown, title: string) =>
+      ['Dai Dai', 'GUZARISH'].includes(title) ? { id: title } : null
+    );
+    prismaMock.playlist.create.mockResolvedValue({ id: 'pl-yt', title: 'x', coverUrl: null } as any);
+
+    const res = await authedPost('/api/playlists/import/link', owner, { url: 'https://music.youtube.com/playlist?list=PL1' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data).toMatchObject({ total: 3, added: 2, unmatched: [{ title: 'Nobody Has This' }] });
+    // Read the other way around, the song has to be by that artist: a film's name alone isn't enough.
+    expect(saavnMock.findSongByDuration).toHaveBeenCalledWith('GUZARISH SATINDER SARTAAJ', 0, 'SATINDER SARTAAJ', 'GUZARISH');
+  });
+
   it("doesn't follow a redirect off the app's own hosts", async () => {
     fetchSpy = jest
       .spyOn(global, 'fetch')

@@ -110,6 +110,7 @@ class FakeBackend {
   final following = <String>{};
   final _me = <String, Object?>{...user};
   Object? _mood;
+  bool _busy = true;
   Json _taste = {
     'favouriteLanguages': ['tamil'],
     'favouriteArtists': ['Anirudh Ravichander'],
@@ -349,6 +350,19 @@ class FakeBackend {
             {'title': 'A song nobody has', 'artist': 'Someone'},
           ],
         });
+      case 'POST /playlists/import/screenshot':
+        await Future<void>.delayed(const Duration(seconds: 3));
+        // The first read is refused once, as by a busy reader.
+        if (_busy) {
+          _busy = false;
+          return no(503, 'The screenshot reader is busy right now. Try again in a minute.');
+        }
+        return ok({
+          'songs': [
+            for (final t in some) {'title': t['title'], 'artist': 'Someone'},
+            {'title': 'A song nobody has', 'artist': 'Someone'},
+          ],
+        });
       case 'POST /auth/logout':
         access.remove(token);
         return ok(null);
@@ -362,6 +376,20 @@ class FakeBackend {
         return ok([
           for (final p in playlists) {...p}..remove('tracks'),
         ]);
+    }
+    if (RegExp(r'^/playlists/([^/]+)/import/songs$').firstMatch(path) case final of?) {
+      final into = playlists.firstWhere((p) => p['id'] == of[1])['tracks'] as List<Json>;
+      final asked = (json['songs'] as List).cast<Json>();
+      final found = [for (final song in asked) ?_tracks.values.where((t) => t['title'] == song['title']).firstOrNull];
+      into.addAll(found);
+      return ok({
+        'added': found.length,
+        'matched': found.length,
+        'unmatched': [
+          for (final song in asked)
+            if (!found.any((t) => t['title'] == song['title'])) song,
+        ],
+      });
     }
     if (RegExp(r'^/playlists/([^/]+)(/tracks(?:/(.+))?)?$').firstMatch(path) case final of?) {
       final list = playlists.firstWhere((p) => p['id'] == of[1]), tracks = list['tracks'] as List<Json>;

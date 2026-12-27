@@ -23,6 +23,8 @@ const config: Config = {
         // A phone held sideways is as wide as a tablet but under 500px tall: it keeps the phone layout,
         // and `short:` packs that layout into the height it has.
         md: { raw: '(min-width: 768px) and (min-height: 500px), (min-width: 768px) and (pointer: fine)' },
+        // The full player: cover and controls side by side instead of on top of each other.
+        wide: { raw: '(min-aspect-ratio: 4/5) and (min-width: 660px)' },
         short: { raw: '(max-height: 499px) and (pointer: coarse)' },
       },
       fontFamily: {
@@ -47,6 +49,8 @@ const config: Config = {
         danger: colors.red,
         warning: colors.amber,
         info: colors.sky,
+        // From the cover of the song that plays (hooks/use-cover-tint.ts).
+        tint: { back: 'var(--tint-back)', deep: 'var(--tint-deep)', accent: 'var(--tint-accent)' },
       },
     },
   },

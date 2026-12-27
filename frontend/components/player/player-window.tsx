@@ -6,6 +6,7 @@ import { PictureInPicture2 } from 'lucide-react';
 import { usePlayerStore } from '@/stores/player-store';
 import { toast } from '@/stores/toast-store';
 import { ImageWithFallback } from '@/components/ui/image-with-fallback';
+import { useCoverTint } from '@/hooks/use-cover-tint';
 import { cn } from '@/lib/utils/cn';
 import { PlayerControls } from './player-controls';
 import { PlayerProgress } from './player-progress';
@@ -72,11 +73,12 @@ export function PlayerWindow() {
 
 function SmallPlayer() {
   const track = usePlayerStore((s) => s.currentTrack);
+  const tint = useCoverTint(track?.artwork);
 
   return (
     // Made flat, it keeps its buttons: the cover gives way first, then the title.
-    <main className="flex h-dvh flex-col justify-end overflow-hidden">
-      <div className="relative min-h-0 flex-1">
+    <main style={tint} className="tinted flex h-dvh flex-col justify-end overflow-hidden bg-tint-back">
+      <div className="relative min-h-0 flex-1 [mask-image:linear-gradient(#000_70%,transparent)]">
         <ImageWithFallback src={track?.artwork} alt="" fill sizes="320px" className="object-cover" />
       </div>
       <div className="flex shrink-0 flex-col items-center px-4 pb-2 pt-3">

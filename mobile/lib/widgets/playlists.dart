@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,7 @@ import '../api.dart';
 import '../app.dart';
 import '../models.dart';
 import '../phone.dart';
+import '../screenshots.dart';
 import '../theme.dart';
 import 'basics.dart';
 import 'media.dart';
@@ -241,7 +244,14 @@ class _Import extends StatefulWidget {
 }
 
 class _ImportState extends State<_Import> with Sending {
-  final _link = TextEditingController();
+  final _link = TextEditingController(), _name = TextEditingController();
+
+  /// Where the songs go. After a link that kept some back, the rest go where the first ones went.
+  late Playlist? _into = widget.into;
+
+  bool _fromPictures = false;
+  final _pictures = <String>[];
+  (String what, int done, int total)? _progress;
 
   /// What came of it, when not every song was found.
   Json? _result;
@@ -249,103 +259,217 @@ class _ImportState extends State<_Import> with Sending {
   @override
   void dispose() {
     _link.dispose();
+    _name.dispose();
     super.dispose();
   }
 
+  void _tell(String what, int done, int total) {
+    if (mounted) setState(() => _progress = (what, done, total));
+  }
+
+  Future<void> _pick() async {
+    List<String>? picked;
+    try {
+      picked = await pickPictures();
+    } on Exception {
+      // Told below.
+    }
+    if (!mounted) return;
+    setState(() {
+      error = picked == null ? 'Couldn’t open your pictures.' : null;
+      _pictures.addAll({...?picked}.difference(_pictures.toSet()));
+    });
+  }
+
   Future<void> _start() async {
-    final url = _link.text.trim(), into = widget.into;
+    final url = _link.text.trim();
+    if (_fromPictures) {
+      if (_pictures.isEmpty) return setState(() => error = 'Choose at least one screenshot.');
+      return send(() async => _finish(await _read()));
+    }
     // Which apps work is the backend's call. It explains when one doesn't.
     if (!RegExp(r'^(https?://\S+|spotify:playlist:\S+)$', caseSensitive: false).hasMatch(url)) {
       return setState(() => error = 'Paste a link to a playlist, like https://music.youtube.com/playlist?list=…');
     }
-    await send(() async {
-      final result = await api.post('/playlists/import/link', {'url': url, 'playlistId': ?into?.id}) as Json;
-      final made = Playlist(result['playlist'] as Json), added = result['added'] as int? ?? 0;
-      playlistsChanged(made.id);
-      final whole = jsonList(result['unmatched']).isEmpty && result['mayHaveMore'] != true && _unseen(result) == 0;
-      if (!whole && mounted) return setState(() => _result = result);
-      toast(
-        !whole
-            ? _outcome(result)
-            : into == null
-            ? 'Imported "${made.title}" with all ${result['total']} songs.'
-            : added > 0
-            ? 'Added ${pluralize(added, 'song')} to "${into.title}".'
-            : 'All of those songs are already in "${into.title}".',
-        kind: Tone.success,
-      );
-      if (!mounted) return;
-      Navigator.pop(context);
-      if (into == null) open(playlistPath(made.id));
-    });
-  }
-
-  /// Songs that the other app keeps back from a link.
-  static int _unseen(Json result) => (result['missing'] as num? ?? 0).toInt();
-
-  static String _outcome(Json result) {
-    final total = result['total'] as int? ?? 0, lost = jsonList(result['unmatched']).length;
-    return 'Imported ${total - lost} of $total songs into “${Playlist(result['playlist'] as Json).title}”.';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final into = widget.into;
-    return Column(
-      children: [
-        SheetHead(
-          LucideIcons.link,
-          into == null ? 'Import from a link' : 'Add songs',
-          into == null
-              ? 'Bring a public playlist from another music app into Musify'
-              : 'Import songs into “${into.title}”',
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            spacing: 16,
-            children: _result == null ? _ask() : _report(_result!),
-          ),
-        ),
-      ],
+    await send(
+      () async => _finish(await api.post('/playlists/import/link', {'url': url, 'playlistId': ?_into?.id}) as Json),
     );
   }
 
+  Future<Json> _read() async {
+    final name = _name.text.trim(), screenshots = <List<Uint8List>>[];
+    for (final (i, picture) in _pictures.indexed) {
+      _tell('Preparing screenshots', i, _pictures.length);
+      try {
+        screenshots.add(await slices(picture));
+      } on Exception {
+        // Counted below.
+      }
+    }
+    if (screenshots.isEmpty) throw const ApiError(0, 'Those pictures couldn’t be opened. Try other ones.');
+    final result = await importScreenshots(
+      api,
+      screenshots,
+      into: _into,
+      title: name.isEmpty ? 'Imported playlist' : name,
+      tell: _tell,
+    );
+    return {...result, 'unopened': _pictures.length - screenshots.length};
+  }
+
+  void _finish(Json result) {
+    final made = Playlist(result['playlist'] as Json), added = result['added'] as int? ?? 0;
+    playlistsChanged(made.id);
+    final whole = jsonList(result['unmatched']).isEmpty && _shortfalls(result).isEmpty;
+    if (!whole && mounted) {
+      return setState(() {
+        _result = result;
+        _progress = null;
+        _pictures.clear();
+      });
+    }
+    toast(
+      !whole
+          ? _outcome(result)
+          : _into == null
+          ? 'Imported "${made.title}" with all ${result['total']} songs.'
+          : added > 0
+          ? 'Added ${pluralize(added, 'song')} to "${made.title}".'
+          : 'All of those songs are already in "${made.title}".',
+      kind: Tone.success,
+    );
+    if (mounted) _leave(made);
+  }
+
+  void _leave(Playlist made) {
+    Navigator.pop(context);
+    if (widget.into == null) open(playlistPath(made.id));
+  }
+
+  static int _count(Json result, String key) => (result[key] as num? ?? 0).toInt();
+
+  static String _outcome(Json result) {
+    final total = _count(result, 'total');
+    final lost = jsonList(result['unmatched']).length + _count(result, 'notSent');
+    return 'Imported ${total - lost} of $total songs into “${Playlist(result['playlist'] as Json).title}”.';
+  }
+
+  /// Why there may be more songs than these.
+  static List<String> _shortfalls(Json result) {
+    final missing = _count(result, 'missing'), unopened = _count(result, 'unopened');
+    final notSent = _count(result, 'notSent'), unread = result['unread'];
+    return [
+      if (missing > 0)
+        'That link didn’t show ${pluralize(missing, 'more song')} from the playlist (links give up to 100, and some '
+            'songs aren’t available there).',
+      if (result['mayHaveMore'] == true) 'A Spotify link only gives the first 100 songs.',
+      if (unopened > 0) '${pluralize(unopened, 'picture')} couldn’t be opened.',
+      if (unread is Json) '${pluralize(_count(unread, 'count'), 'screenshot')} couldn’t be read: ${unread['reason']}',
+      if (notSent > 0) '${pluralize(notSent, 'song')} couldn’t be added because the connection dropped.',
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      SheetHead(
+        LucideIcons.import,
+        _into == null ? 'Import a playlist' : 'Add songs',
+        _into == null ? 'Bring one from another music app into Musify' : 'Import songs into “${_into!.title}”',
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 16,
+          children: _result == null ? _ask() : _report(_result!),
+        ),
+      ),
+    ],
+  );
+
   List<Widget> _ask() => [
-    if (error case final error?) Notice(error),
-    Field(
-      'Playlist link',
-      _link,
-      placeholder: 'https://music.youtube.com/playlist?list=…',
-      note:
-          'Works with Spotify, YouTube, YouTube Music, Apple Music, JioSaavn, Deezer and Gaana; the playlist must be '
-          'public. Songs are matched to our catalog, which can take a minute.',
-      keyboard: TextInputType.url,
-      focus: true,
-      enabled: !busy,
-      onDone: _start,
+    Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final (word, pictures) in const [('Playlist link', false), ('Screenshots', true)])
+          Choice(
+            word,
+            chosen: _fromPictures == pictures,
+            onTap: busy
+                ? null
+                : () => setState(() {
+                    _fromPictures = pictures;
+                    error = null;
+                  }),
+          ),
+      ],
     ),
-    Pill(busy ? 'Matching songs…' : 'Import', onTap: _start, busy: busy, height: 48),
+    if (error case final error?) Notice(error),
+    if (_fromPictures)
+      ..._askForPictures()
+    else
+      Field(
+        'Playlist link',
+        _link,
+        placeholder: 'https://music.youtube.com/playlist?list=…',
+        note:
+            'Works with Spotify, YouTube, YouTube Music, Apple Music, JioSaavn, Deezer and Gaana; the playlist must be '
+            'public. Songs are matched to our catalog, which can take a minute. Amazon Music, Wynk or another app? Use '
+            'Screenshots.',
+        keyboard: TextInputType.url,
+        enabled: !busy,
+        onDone: _start,
+      ),
+    if (_progress case (final what, final done, final total) when busy) ...[
+      Text('$what ($done of $total)', style: text(14, weight: FontWeight.w600)),
+      LinearProgressIndicator(
+        value: done / total,
+        minHeight: 4,
+        color: brand400,
+        backgroundColor: neutral700,
+        borderRadius: BorderRadius.circular(2),
+        semanticsLabel: what,
+      ),
+      Text(
+        'You can close this and keep listening. A message tells you when it’s done.',
+        style: text(12, color: neutral400),
+      ),
+    ],
+    Pill(busy && !_fromPictures ? 'Matching songs…' : 'Import', onTap: _start, busy: busy, height: 48),
+  ];
+
+  List<Widget> _askForPictures() => [
+    Text(
+      'Open the playlist in any music app and screenshot it, scrolling a bit less than a full screen each time, or take '
+      'one scrolling screenshot. Song names are read automatically and matched to our catalog.',
+      style: text(13, color: neutral300),
+    ),
+    GhostPill(
+      _pictures.isEmpty ? 'Choose screenshots' : 'Add more screenshots',
+      icon: LucideIcons.images,
+      size: 14,
+      height: 48,
+      onTap: busy ? null : _pick,
+    ),
+    if (_pictures.isNotEmpty)
+      Row(
+        children: [
+          Expanded(child: Text('${pluralize(_pictures.length, 'screenshot')} chosen', style: text(14))),
+          IconTap(LucideIcons.x, label: 'Clear screenshots', onTap: busy ? null : () => setState(_pictures.clear)),
+        ],
+      ),
+    if (_into == null)
+      Field('Playlist name (optional)', _name, placeholder: 'Imported playlist', max: 100, enabled: !busy),
   ];
 
   List<Widget> _report(Json result) {
     final made = Playlist(result['playlist'] as Json), lost = jsonList(result['unmatched']);
-    final unseen = _unseen(result);
+    final shortfalls = _shortfalls(result);
     return [
       Notice(_outcome(result), color: brand400),
-      if (unseen > 0)
-        Notice(
-          'That link didn’t show ${pluralize(unseen, 'more song')} from the playlist (links give up to 100, and some '
-          'songs aren’t available there). On the website you can add them from screenshots.',
-          color: warning400,
-        ),
-      if (result['mayHaveMore'] == true)
-        const Notice(
-          'A Spotify link only gives the first 100 songs. To add the rest, open this playlist on the website on a '
-          'computer and import the link there again: it shows you how to copy them.',
-          color: warning400,
-        ),
+      for (final why in shortfalls) Notice(why, color: warning400),
       if (lost.isNotEmpty) ...[
         Text('Not found (${lost.length})', style: text(14, weight: FontWeight.w600)),
         for (final song in lost)
@@ -354,14 +478,19 @@ class _ImportState extends State<_Import> with Sending {
             style: text(13, color: neutral400),
           ),
       ],
-      Pill(
-        widget.into == null ? 'Open playlist' : 'Done',
-        height: 48,
-        onTap: () {
-          Navigator.pop(context);
-          if (widget.into == null) open(playlistPath(made.id));
-        },
-      ),
+      if (shortfalls.isNotEmpty)
+        GhostPill(
+          'Add the rest from screenshots',
+          icon: LucideIcons.images,
+          size: 14,
+          height: 48,
+          onTap: () => setState(() {
+            _into = made;
+            _fromPictures = true;
+            _result = null;
+          }),
+        ),
+      Pill(widget.into == null ? 'Open playlist' : 'Done', height: 48, onTap: () => _leave(made)),
     ];
   }
 }

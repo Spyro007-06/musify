@@ -189,7 +189,7 @@ A ticked task is built, has tests, and works on a virtual phone with Android 14 
 - [ ] **28. Playlist import** (M, after 17 and 27). From a link, a pasted list or screenshots.
   - From: `components/playlist/create-playlist-modal.tsx`, `lib/playlist-import.ts`
   - Done when: long lists show progress, songs that weren't found are listed, and an import that broke off can be continued.
-  - Built: the link. Still missing: the pasted list and the screenshots.
+  - Built: the link and the screenshots. Still missing: the pasted list.
 - [ ] **29. Listen Together** (M, after 27). `/together/:code`
   - From: `stores/together-store.ts`, `components/player/together-bar.tsx`
   - Done when: the app hosts while the website listens and the other way round, within 2 seconds of each other, also with the screen off. A friend without an account can join.

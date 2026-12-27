@@ -6,7 +6,15 @@
   color-scheme: dark;
   --background: #0b1210;
   --foreground: #f5f5ef;
+  --tint-back: #1a2c24;
+  --tint-deep: #0b1210;
+  --tint-accent: #75e2c0;
 }
+
+/* Known as colours, they can fade from one cover to the next. Safari before 16.4 changes them at once. */
+@property --tint-back { syntax: '<color>'; inherits: true; initial-value: #1a2c24; }
+@property --tint-deep { syntax: '<color>'; inherits: true; initial-value: #0b1210; }
+@property --tint-accent { syntax: '<color>'; inherits: true; initial-value: #75e2c0; }
 
 /* No pull-to-refresh: a downward swipe (e.g. closing the player) reloaded
    the app, which stopped playback. */
@@ -59,7 +67,31 @@ body {
   }
 }
 
+@layer components {
+  .tinted {
+    transition: transform 200ms ease-out, --tint-back 500ms ease-out, --tint-deep 500ms ease-out, --tint-accent 500ms ease-out;
+  }
+
+  /* The player's line while music plays: one wave after another, moved along by exactly one. */
+  .player-wave {
+    background: var(--tint-accent);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='34' height='12'%3E%3Cpath d='M-17 6q8.5-8 17 0t17 0 17 0 17 0' fill='none' stroke='%23000' stroke-width='4'/%3E%3C/svg%3E") 0 0 / 34px 12px repeat-x;
+    animation: player-wave 1.8s linear infinite;
+  }
+}
+@keyframes player-wave { to { transform: translateX(34px); } }
+/* The full player comes up, and each new cover settles in. `translate` and `scale`, because dragging it sets `transform`. */
+@keyframes player-in { from { translate: 0 100%; } to { translate: 0 0; } }
+@keyframes cover-in { from { opacity: 0; scale: 1.06; } to { opacity: 1; scale: 1; } }
+
 @layer utilities {
+  /* A cover that melts into the colour around it: above and below, or towards the right. */
+  .melt-y {
+    mask-image: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.4) 12%, #000 24%, #000 62%, rgb(0 0 0 / 0.75) 78%, rgb(0 0 0 / 0.25) 91%, rgb(0 0 0 / 0));
+  }
+  .melt-right {
+    mask-image: linear-gradient(to right, #000 60%, rgb(0 0 0 / 0.75) 76%, rgb(0 0 0 / 0.25) 90%, rgb(0 0 0 / 0));
+  }
   /* Swipeable rows (shelves, chips): still scroll by touch/trackpad/shift+wheel, no bar. */
   .scrollbar-none {
     scrollbar-width: none;

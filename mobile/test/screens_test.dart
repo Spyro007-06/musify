@@ -900,7 +900,7 @@ void main() {
         ],
       };
       await start(tester, path: '/library/playlists');
-      await tap(tester, 'Import from a link');
+      await tap(tester, 'Import a playlist');
       await tester.enterText(find.byType(TextField), 'spotify');
       await tap(tester, 'Import');
       expect(find.textContaining('Paste a link to a playlist'), findsOneWidget);
@@ -909,8 +909,92 @@ void main() {
       expect(find.textContaining('Imported 99 of 100 songs'), findsOneWidget);
       expect(find.textContaining('the first 100 songs'), findsOneWidget);
       expect(find.text('Lost · Someone'), findsOneWidget);
+      // The rest can follow into the same playlist.
+      await tap(tester, 'Add the rest from screenshots');
+      expect(find.textContaining('Import songs into “Playlist p1'), findsOneWidget);
+      await tap(tester, 'Playlist link');
+      await tap(tester, 'Import');
+      expect(backend.sent['/playlists/import/link'], {
+        'url': 'https://open.spotify.com/playlist/abc',
+        'playlistId': 'p1',
+      });
       await tap(tester, 'Open playlist');
       expect(here(), '/playlists/p1');
+      await finish(tester);
+    });
+
+    testWidgets('from screenshots: a busy reader, a picture that won’t open, and songs that nobody has', (
+      tester,
+    ) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(400, 1200);
+      addTearDown(tester.view.reset);
+      const phone = MethodChannel('musify/phone');
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        phone,
+        (call) async => switch (call.method) {
+          'pickPictures' => ['one', 'long', 'broken'],
+          'slices' when call.arguments == 'broken' => throw PlatformException(code: 'picture'),
+          'slices' => [for (var i = 0; i < (call.arguments == 'long' ? 5 : 1); i++) Uint8List(3)],
+          _ => null,
+        },
+      );
+      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phone, null));
+      List<Json> read(int from, int to) => [
+        for (var i = from; i < to; i++) {'title': 'Song $i', 'artist': 'Someone'},
+      ];
+      const reader = 'POST /playlists/import/screenshot', matcher = 'POST /playlists/p1/import/songs';
+      backend.answers.addAll({
+        reader: const ApiError(503, 'The screenshot reader is busy.'),
+        'POST /playlists': playlist('p1'),
+        matcher: {
+          'added': 24,
+          'unmatched': [
+            {'title': 'Lost', 'artist': 'Someone'},
+          ],
+        },
+      });
+      await start(tester, path: '/library/playlists');
+      await tap(tester, 'Import a playlist');
+      await tap(tester, 'Screenshots');
+      await tap(tester, 'Import');
+      expect(find.text('Choose at least one screenshot.'), findsOneWidget);
+      await tap(tester, 'Choose screenshots');
+      await tap(tester, 'Add more screenshots'); // The same ones again: they count once.
+      expect(find.text('3 screenshots chosen'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Old favourites');
+      await tap(tester, 'Import');
+      expect(find.textContaining('The reader is busy, trying again in'), findsOneWidget);
+      backend.answers[reader] = {'songs': read(0, 30)};
+      await pass(tester, 3);
+      // The second read, of the two slices that are left, repeats some of the songs.
+      await pass(tester, 2);
+      expect(backend.calls.where((call) => call == reader), hasLength(3));
+      expect((backend.sent['/playlists/import/screenshot']!['images'] as List), hasLength(2));
+      expect(backend.sent['/playlists']!['title'], 'Old favourites');
+      // Thirty songs, at most 25 at once.
+      expect(backend.calls.where((call) => call == matcher), hasLength(2));
+      expect(backend.sent['/playlists/p1/import/songs'], {'songs': read(25, 30)});
+      expect(find.textContaining('Imported 28 of 30 songs into “Playlist p1'), findsOneWidget);
+      expect(find.text('1 picture couldn’t be opened.'), findsOneWidget);
+      expect(find.text('Lost · Someone'), findsNWidgets(2));
+
+      // A reader that stays busy, and then a lost connection: what was read before is kept, and said.
+      backend.answers[reader] = const ApiError(503, 'The screenshot reader is busy.');
+      await tap(tester, 'Add the rest from screenshots');
+      await tap(tester, 'Choose screenshots');
+      await tap(tester, 'Import');
+      await pass(tester, 115);
+      expect(find.text('The screenshot reader is busy.'), findsOneWidget);
+      backend.answers[reader] = {'songs': read(30, 32)};
+      backend.answers[matcher] = const ApiError(0, 'No internet.');
+      await tap(tester, 'Import');
+      await pass(tester, 4);
+      expect(find.text('2 songs couldn’t be added because the connection dropped.'), findsOneWidget);
+      expect(backend.calls.where((call) => call == 'POST /playlists'), hasLength(1));
+      await tap(tester, 'Open playlist');
+      expect((here(), tester.takeException()), ('/playlists/p1', null));
       await finish(tester);
     });
   });
@@ -941,6 +1025,10 @@ void main() {
     });
 
     testWidgets('the player: sideways for another song, up to open it, down to close it', (tester) async {
+      tester.view
+        ..devicePixelRatio = 1
+        ..physicalSize = const Size(400, 800);
+      addTearDown(tester.view.reset);
       await start(tester, path: '/search');
       player.playFrom('Album', Track(songs.first), Track.list(songs));
       await pass(tester, 5);
@@ -956,10 +1044,27 @@ void main() {
       await pass(tester, 1);
       expect(here(), '/player');
 
-      final cover = find.byWidgetPredicate((widget) => widget is Cover && widget.size == 400);
-      await tester.drag(cover, const Offset(-200, 0));
+      final cover = find.byWidgetPredicate((widget) => widget is Cover && widget.size == 400).hitTestable();
+      double at(int i) => tester.getTopLeft(find.byKey(ValueKey('s$i')).last).dx;
+      final wide = at(1); // The next cover waits at the side.
+      final finger = await tester.startGesture(tester.getCenter(cover));
+      await finger.moveBy(const Offset(-50, 0));
+      await finger.moveBy(const Offset(-150, 0));
+      await tester.pump();
+      final pulled = at(1);
+      expect(pulled, lessThan(wide));
+      expect(at(0), pulled - wide);
+      await finger.up();
+      await tester.pump();
+      expect((player.current!.id, at(1)), ('s1', pulled), reason: 'it goes on from where the finger left it');
       await pass(tester, 1);
-      expect(player.current!.id, 's1');
+      expect((at(0), at(1)), (-wide, 0));
+      // With a button the covers move the same way, and back.
+      await tap(tester, find.bySemanticsLabel('Next track'));
+      expect((player.current!.id, at(1), at(2)), ('s2', -wide, 0));
+      unawaited(player.previous(restart: false));
+      await pass(tester, 1);
+      expect((player.current!.id, at(1), at(2)), ('s1', 0, wide));
       await tester.fling(cover, const Offset(0, 200), 1000);
       await pass(tester, 1);
       expect(here(), '/search');
@@ -1108,6 +1213,13 @@ void main() {
     expect(find.text('Vari 9').hitTestable(), findsOneWidget);
 
     await tap(tester, 'Original');
+    // On a phone everything below the words fits too, without scrolling.
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(360, 740);
+    addTearDown(tester.view.reset);
+    await pass(tester, 1);
+    expect(tester.getBottomLeft(find.bySemanticsLabel('Queue')).dy, lessThanOrEqualTo(740));
     await tap(tester, find.bySemanticsLabel('Show artwork'));
     await finish(tester);
   });

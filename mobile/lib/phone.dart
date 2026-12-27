@@ -32,3 +32,10 @@ Future<int> fittingBitrate() async {
     return 320;
   }
 }
+
+/// Pictures you pick from this phone, as addresses for [slices].
+Future<List<String>> pickPictures() async => await _phone.invokeListMethod<String>('pickPictures') ?? [];
+
+/// A picture as JPEGs that the screenshot reader takes: a long one gives several.
+Future<List<Uint8List>> slices(String picture) async =>
+    await _phone.invokeListMethod<Uint8List>('slices', picture) ?? [];

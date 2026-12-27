@@ -13,6 +13,7 @@ import { PlayerVolume } from './player-volume';
 import { PlayerWindow } from './player-window';
 import { useLikeTrack } from '@/hooks/use-music';
 import { DownloadIcon, useDownloadTrack, useIsDownloaded } from '@/hooks/use-download-track';
+import { useCoverTint } from '@/hooks/use-cover-tint';
 import { toast } from '@/stores/toast-store';
 import { cn } from '@/lib/utils/cn';
 
@@ -21,7 +22,7 @@ function MobileProgressFill() {
   const percent = usePlayerStore((s) =>
     s.duration > 0 ? Math.min(100, Math.max(0, (s.currentTime / s.duration) * 100)) : 0
   );
-  return <div className="h-full bg-brand-500 transition-[width]" style={{ width: `${percent}%` }} />;
+  return <div className="h-full bg-tint-accent transition-[width]" style={{ width: `${percent}%` }} />;
 }
 
 export function MiniPlayer() {
@@ -68,6 +69,7 @@ export function MiniPlayer() {
   };
 
   const artwork = currentTrack?.artwork;
+  const tint = useCoverTint(artwork);
   const artists = currentTrack?.artists?.map((a) => a.name).join(', ') || 'Unknown Artist';
 
   return (
@@ -75,19 +77,20 @@ export function MiniPlayer() {
       {/* 1. Mobile Mini Player (< md screen) */}
       {currentTrack && (
         <div
+          style={tint}
           className={cn(
-            'fixed bottom-[calc(3.5rem+env(safe-area-inset-bottom,0px))] left-0 right-0 z-30 md:hidden',
-            'h-14 bg-neutral-900/95 border-t border-white/10 px-3 flex items-center justify-between backdrop-blur-md shadow-lg shadow-black/50',
+            'tinted fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-2 right-2 z-30 md:hidden',
+            'h-14 rounded-2xl bg-tint-back px-3 flex items-center justify-between overflow-hidden shadow-lg shadow-black/50',
             // Phone held sideways: one row at the bottom, menu on the left half, player on the right.
-            'short:left-1/2 short:bottom-0 short:h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] short:pb-[env(safe-area-inset-bottom,0px)] short:pr-[calc(0.75rem+env(safe-area-inset-right,0px))]'
+            'short:left-1/2 short:right-0 short:bottom-0 short:rounded-none short:h-[calc(3.5rem+env(safe-area-inset-bottom,0px))] short:pb-[env(safe-area-inset-bottom,0px)] short:pr-[calc(0.75rem+env(safe-area-inset-right,0px))]'
           )}
         >
-        {/* Mobile top thin progress indicator — a bare bar, not the full
+        {/* Thin progress indicator — a bare bar, not the full
             PlayerProgress (its thumb + hit-area need more than 4px of
             height and were getting clipped to invisible here). Tapping
             the row already opens the expanded player's full seek bar, so taps
             go through this one: Safari gave them to the song behind it. */}
-        <div className="pointer-events-none absolute top-0 left-0 right-0 h-1 bg-neutral-700/80">
+        <div className="pointer-events-none absolute bottom-0 short:bottom-auto short:top-0 left-0 right-0 h-[3px] bg-white/15">
           <MobileProgressFill />
         </div>
 
@@ -125,7 +128,7 @@ export function MiniPlayer() {
             type="button"
             onClick={() => setPlaylistTrack(currentTrack)}
             aria-label="Add to playlist"
-            className="flex h-11 w-11 items-center justify-center rounded-full text-neutral-400 hover:text-white"
+            className="flex h-11 w-11 items-center justify-center rounded-full text-white/80 hover:text-white"
           >
             <ListPlus className="h-5 w-5" />
           </button>
@@ -136,8 +139,8 @@ export function MiniPlayer() {
               onClick={handleLike}
               aria-label={isLiked ? 'Unlike' : 'Like'}
               className={cn(
-                'flex h-11 w-11 items-center justify-center rounded-full text-neutral-400 hover:text-white',
-                isLiked && 'text-brand-400'
+                'flex h-11 w-11 items-center justify-center rounded-full text-white/80 hover:text-white',
+                isLiked && 'text-tint-accent'
               )}
             >
               <Heart className={cn('h-5 w-5', isLiked && 'fill-current')} />
@@ -149,7 +152,7 @@ export function MiniPlayer() {
             onClick={togglePlay}
             disabled={!currentTrack && !isLoading}
             aria-label={isPlaying ? 'Pause' : 'Play'}
-            className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-black shadow-md hover:scale-105 active:scale-95 transition-all disabled:opacity-40"
+            className="flex h-11 w-11 items-center justify-center rounded-full bg-tint-accent text-black shadow-md hover:scale-105 active:scale-95 transition-all disabled:opacity-40"
           >
             {isLoading ? (
               <Loader2 className="h-5 w-5 animate-spin text-black" />
@@ -167,7 +170,8 @@ export function MiniPlayer() {
       <div
         role="region"
         aria-label="Audio Player"
-        className="hidden md:flex h-[calc(5rem+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] w-full shrink-0 border-t border-neutral-800/80 bg-neutral-950/95 px-4 lg:px-6 items-center justify-between select-none z-30"
+        style={tint}
+        className="tinted hidden md:flex h-[calc(5rem+env(safe-area-inset-bottom,0px))] pb-[env(safe-area-inset-bottom,0px)] w-full shrink-0 border-t border-white/10 bg-tint-deep bg-gradient-to-r from-tint-back to-tint-deep px-4 lg:px-6 items-center justify-between select-none z-30"
       >
         {/* Left column: Track Info & Like Button */}
         <div className="flex items-center gap-3.5 w-1/3 lg:w-1/4 max-w-xs">
@@ -208,7 +212,7 @@ export function MiniPlayer() {
                 aria-label={isLiked ? 'Unlike' : 'Like'}
                 className={cn(
                   'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/5 transition-colors',
-                  isLiked && 'text-brand-400 hover:text-brand-300'
+                  isLiked && 'text-tint-accent hover:text-tint-accent'
                 )}
               >
                 <Heart className={cn('h-4 w-4', isLiked && 'fill-current')} />
@@ -279,13 +283,13 @@ export function MiniPlayer() {
             className={cn(
               'relative flex h-8 w-8 items-center justify-center rounded-full transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-brand-500',
               isQueueOpen
-                ? 'text-brand-400 bg-brand-500/10'
+                ? 'text-tint-accent bg-white/10'
                 : 'text-neutral-400 hover:text-white hover:bg-white/5'
             )}
           >
             <ListMusic className="h-4 w-4" />
             {upNext > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-brand-500 text-[9px] font-bold text-black">
+              <span className="absolute -top-0.5 -right-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-tint-accent text-[9px] font-bold text-black">
                 {upNext > 99 ? '99+' : upNext}
               </span>
             )}

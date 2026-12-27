@@ -58,7 +58,7 @@ export function DownloadIcon({ trackId, className }: { trackId?: string; classNa
   const saved = useIsDownloaded(trackId);
   const saving = useOfflineStore((s) => !!trackId && s.saving.has(trackId));
   if (saving) return <Loader2 className={cn(className, 'animate-spin')} />;
-  return saved ? <CircleCheck className={cn(className, 'text-brand-400')} /> : <Download className={className} />;
+  return saved ? <CircleCheck className={cn(className, 'text-tint-accent')} /> : <Download className={className} />;
 }
 
 function Choice({ icon: Icon, title, detail, onClick }: { icon: typeof Download; title: string; detail: string; onClick: () => void }) {
