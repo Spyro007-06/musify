@@ -15,12 +15,11 @@ import 'package:musify/player.dart';
 import 'package:musify/router.dart';
 import 'package:musify/screens/home.dart';
 import 'package:musify/screens/search.dart';
-import 'package:musify/screens/wrapped.dart';
 import 'package:musify/widgets/basics.dart';
 import 'package:musify/widgets/media.dart';
 
 import 'downloads_test.dart' show FakeLoader;
-import 'fake_backend.dart' show numbers, year;
+import 'fake_backend.dart' show numbers;
 import 'player_test.dart' show FakeEngine, FakeStore;
 
 /// Answers from a list instead of the network.
@@ -190,12 +189,6 @@ final catalogue = <String, Object?>{
   },
   '/user/stats': {
     ...numbers,
-    'topTracks': [
-      for (final s in songs.take(5)) {'track': s, 'plays': 12},
-    ],
-  },
-  '/user/wrapped': {
-    ...year,
     'topTracks': [
       for (final s in songs.take(5)) {'track': s, 'plays': 12},
     ],
@@ -375,7 +368,7 @@ void main() {
     }
 
     for (final (size, letters) in const [(Size(320, 568), 1.0), (Size(360, 740), 2.0)]) {
-      testWidgets('lyrics and Wrapped at ${size.width.round()} wide, letters x$letters', (tester) async {
+      testWidgets('lyrics at ${size.width.round()} wide, letters x$letters', (tester) async {
         tester.view
           ..devicePixelRatio = 1
           ..physicalSize = size;
@@ -393,15 +386,6 @@ void main() {
           await pass(tester, 1);
         }
         router.pop();
-        await pass(tester, 1);
-        open('/library/wrapped');
-        await pass(tester, 1);
-        expect(find.text('YOUR YEAR IN MUSIC'), findsOneWidget);
-        for (var i = 0; i < 9; i++) {
-          await tester.tap(find.bySemanticsLabel('Next page'));
-          await pass(tester, 1);
-        }
-        await tester.tap(find.text('Done'));
         await pass(tester, 1);
         expect((here(), tester.takeException()), ('/library/stats', null));
         await finish(tester);
@@ -1269,37 +1253,6 @@ void main() {
     expect(tester.getBottomLeft(find.bySemanticsLabel('Queue')).dy, lessThanOrEqualTo(740));
     await tap(tester, find.bySemanticsLabel('Show artwork'));
     await finish(tester);
-  });
-
-  test('Wrapped: who you are as a listener, by the rules of the website', () {
-    final year = catalogue['/user/wrapped']! as Json, me = persona(year);
-    expect(me.title, 'The Golden-Hour Listener');
-    expect(me.traits, [
-      ('Repeat lover', '3.2 plays per song'),
-      ('Tamil to the core', '98% of your songs'),
-      ('Anirudh Ravichander loyalist', '23% of your plays'),
-    ]);
-    final spread = persona({
-      ...year,
-      'plays': 40,
-      'uniqueTracks': 38,
-      'topArtists': [
-        {'name': 'A', 'plays': 3},
-      ],
-      'topLanguages': [
-        for (final name in ['tamil', 'hindi', 'english']) {'name': name, 'plays': 13},
-      ],
-      'timeOfDay': {'morning': 0, 'afternoon': 0, 'evening': 0, 'night': 40},
-    });
-    expect(
-      (spread.title, spread.traits.map((t) => t.$1).join(' ')),
-      ('The Night Owl', 'Explorer Multilingual Artist hopper'),
-    );
-    // A year with nothing but plays still has something to say.
-    expect(
-      slidesOf({'plays': 5, 'uniqueTracks': 5, 'uniqueArtists': 2, 'minutesListened': 20}, 2026).map((s) => s.eyebrow),
-      ['Your year in music', 'You listened for', 'You listened to', 'Your listening personality', 'Your 2026'],
-    );
   });
 
   test('Home knows the artists and albums you play most', () {

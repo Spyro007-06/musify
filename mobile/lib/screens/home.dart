@@ -11,7 +11,6 @@ import '../widgets/basics.dart';
 import '../widgets/head.dart';
 import '../widgets/media.dart';
 import 'discover.dart';
-import 'stats.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -351,7 +350,6 @@ class _Greeting extends StatelessWidget {
             style: display(28),
           ),
         ),
-        const WrappedLink(),
       ],
     );
   }

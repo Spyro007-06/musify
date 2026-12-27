@@ -17,7 +17,6 @@ import 'screens/queue.dart';
 import 'screens/search.dart';
 import 'screens/settings.dart';
 import 'screens/stats.dart';
-import 'screens/wrapped.dart';
 
 /// The website's addresses. Without a login you can look around and listen; what is yours asks for one.
 /// Saved songs always open: the login may have run out since, and there may be no connection to renew it.
@@ -83,7 +82,6 @@ GoRouter makeRouter({String? start}) => GoRouter(
     ),
     GoRoute(path: '/player', pageBuilder: (_, state) => _fromBelow(state, const PlayerScreen())),
     GoRoute(path: '/queue', pageBuilder: (_, state) => _fromBelow(state, const QueueScreen())),
-    GoRoute(path: '/library/wrapped', pageBuilder: (_, state) => _fromBelow(state, const WrappedScreen())),
   ],
 );
 

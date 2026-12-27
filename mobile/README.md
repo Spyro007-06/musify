@@ -4,8 +4,8 @@ A native app on the same backend and accounts as the website. It installs next t
 (`app.vercel.musify_adv.beta`) until it replaces it. The order of work and the risks are in `tasks/plan.md`.
 
 It does what the website does on a phone, plus swipes and a home-screen widget. Still only on the website: Listen
-Together, the DJ, release alerts, profile photos, importing a playlist from a pasted list, and the cards
-to share from Stats and Wrapped.
+Together, the DJ, release alerts, profile photos, importing a playlist from a pasted list, Wrapped, and the card
+to share from Stats.
 
 ## Run and test
 

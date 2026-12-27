@@ -210,10 +210,7 @@ A ticked task is built, has tests, and works on a virtual phone with Android 14 
 
 After the release, keep `android/` for a month. Android won't install an older version over a newer one, so the way back is to rebuild the old app with a higher version number.
 
-- [ ] **34. Wrapped** (M, after 26). `/library/wrapped`. Needed by December 2027, because its button only shows in December.
-  - From: `app/(app)/library/wrapped/page.tsx`, `lib/wrapped/persona.ts`, `components/wrapped/`
-  - Done when: the story plays with its soundtrack and each slide can be shared.
-  - Built: the slides, which you tap or swipe through. Still missing: the soundtrack and sharing a slide.
+- **34. Wrapped**: built, then taken out of the app on 27 December 2026 (asked for). It stays on the website.
 
 ## Swipes and the widget
 
@@ -221,7 +218,7 @@ Asked for on 26 December 2026. Everything a swipe does also has a button or a me
 
 - Swipe a song row to the right to queue it, and a row of the queue to the left to remove it.
 - Swipe the mini player or the big cover for the next or previous song, and the mini player up to open the player.
-- Pull the player, the queue or Wrapped down to close it, and any list down to refresh it.
+- Pull the player or the queue down to close it, and any list down to refresh it.
 - Hold a song for its menu.
 - The home-screen widget shows the song with Previous, Play and Next, as a row or, made higher, with the cover all over it. It needs Android 9.
 

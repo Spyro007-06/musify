@@ -35,19 +35,6 @@ const numbers = {
   ],
 };
 
-/// And a year.
-final year = {
-  ...numbers,
-  'firstListen': '${DateTime.now().year}-03-09',
-  'newArtists': null,
-  'months': [
-    for (var i = 1; i <= 12; i++) {'month': '2026-${'$i'.padLeft(2, '0')}', 'minutes': i * 1000, 'plays': i * 10},
-  ],
-  'peakMonth': '2026-12',
-  'longestStreak': {'days': 12, 'start': '2026-06-03', 'end': '2026-06-14'},
-  'timeOfDay': {'morning': 407, 'afternoon': 525, 'evening': 608, 'night': 234},
-};
-
 class FakeBackend {
   FakeBackend({this.live});
 
@@ -309,13 +296,13 @@ class FakeBackend {
       case 'GET /user/preferences' || 'POST /user/preferences':
         if (request.method == 'POST') _taste = json;
         return ok(_taste);
-      case 'GET /user/stats' || 'GET /user/wrapped':
+      case 'GET /user/stats':
         final month = request.uri.queryParameters['month'];
         if (month != null && month != DateTime.now().toIso8601String().substring(0, 7)) {
           return ok({'plays': 0, 'skips': 0});
         }
         return ok({
-          ...year,
+          ...numbers,
           'topTracks': [
             for (final (i, t) in some.take(5).indexed) {'track': t, 'plays': 40 - i * 7},
           ],
