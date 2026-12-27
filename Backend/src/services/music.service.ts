@@ -331,10 +331,7 @@ export class MusicService {
     if (!album || (!album.id && !album.title && !album.artist?.name)) {
       throw ApiError.notFound(ERROR_MESSAGES.ALBUM_NOT_FOUND);
     }
-    if (album.tracks && album.tracks.length > 0) {
-      album.tracks = await this.populateLikes(album.tracks, userId);
-    }
-    return album;
+    return { ...album, tracks: await this.populateLikes(album.tracks || [], userId) };
   }
 
   public static async getAlbums(page: number): Promise<{ data: any[]; meta: any }> {

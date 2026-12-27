@@ -15,13 +15,11 @@ export interface TrackCardProps {
 }
 
 export function TrackCard({ track, onPlay, className }: TrackCardProps) {
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  // Not the whole currentTrack: every row on the page would redraw at each song change.
+  const isCurrentTrack = usePlayerStore((s) => s.currentTrack?.id === track.id);
+  const isTrackPlaying = usePlayerStore((s) => s.isPlaying && s.currentTrack?.id === track.id);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const playTrack = usePlayerStore((s) => s.playTrack);
-
-  const isCurrentTrack = currentTrack?.id === track.id;
-  const isTrackPlaying = isCurrentTrack && isPlaying;
 
   const artwork = track.artwork;
   const artistNames = track.artists?.map((a) => a.name).join(', ') || 'Unknown Artist';

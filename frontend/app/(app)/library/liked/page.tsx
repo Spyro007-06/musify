@@ -16,8 +16,6 @@ export default function LikedSongsPage() {
   const user = useAuthStore((s) => s.user);
   const playFrom = usePlayerStore((s) => s.playFrom);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
 
   const {
     data: likedSongs,
@@ -30,8 +28,7 @@ export default function LikedSongsPage() {
   const hasTracks = Boolean(likedSongs && likedSongs.length > 0);
 
   // Check if any track from this liked songs collection is currently playing
-  const isCollectionPlaying =
-    isPlaying && currentTrack && likedSongs?.some((t) => t.id === currentTrack.id);
+  const isCollectionPlaying = usePlayerStore((s) => s.isPlaying && !!likedSongs?.some((t) => t.id === s.currentTrack?.id));
 
   // Calculate total duration
   const totalDurationSeconds = React.useMemo(() => {

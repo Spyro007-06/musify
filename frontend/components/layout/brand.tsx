@@ -15,7 +15,7 @@ export function Brand({ className, size = 'default' }: BrandProps) {
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
       <Image
-        src="/brand/musify-mark.png"
+        src="/icons/icon-192.png"
         alt=""
         width={MARK_SIZES[size]}
         height={MARK_SIZES[size]}

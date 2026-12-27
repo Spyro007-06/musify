@@ -194,7 +194,7 @@ export class StatsService {
     const saavn = SaavnService.getInstance();
     const batches = await Promise.all(
       Array.from({ length: Math.ceil(ids.length / CATALOG_BATCH) }, (_, i) =>
-        saavn.getTracksCached(ids.slice(i * CATALOG_BATCH, (i + 1) * CATALOG_BATCH))
+        saavn.getTracks(ids.slice(i * CATALOG_BATCH, (i + 1) * CATALOG_BATCH))
       )
     );
     return new Map<string, any>(batches.flat().map((t: any) => [t.id, t]));

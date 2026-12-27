@@ -25,3 +25,11 @@ describe('PlaylistService.getPlaylists — auto albums', () => {
     expect(result[1]).toMatchObject({ id: 'movie-A2', tracksCount: 1, description: '1 song from your listening' });
   });
 });
+
+describe('PlaylistService.getPlaylist', () => {
+  it("says a deleted playlist isn't there, without asking JioSaavn, which would look like an outage", async () => {
+    prismaMock.playlist.findUnique.mockResolvedValue(null);
+    await expect(PlaylistService.getPlaylist('10a924a8-e410-4078-a259-e48ba7d8f499')).rejects.toMatchObject({ statusCode: 404 });
+    expect(saavnMock.getPlaylist).not.toHaveBeenCalled();
+  });
+});

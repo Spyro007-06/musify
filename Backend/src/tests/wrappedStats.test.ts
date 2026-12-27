@@ -112,7 +112,7 @@ describe('StatsService.getYearInReview', () => {
   beforeEach(() => {
     prismaMock.likedTrack.findMany.mockResolvedValue([]);
     saavnMock.getArtist.mockImplementation(async (id: string) => ({ id, name: `Artist ${id}`, image: null }));
-    saavnMock.getTracksCached.mockImplementation(async (ids: string[]) =>
+    saavnMock.getTracks.mockImplementation(async (ids: string[]) =>
       ids.map((id) => ({ t1: track('t1', ['x']), t2: track('t2', ['y', 'z']), old: track('old', ['x']) })[id]).filter(Boolean)
     );
   });

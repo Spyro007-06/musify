@@ -23,13 +23,12 @@ Future<void> main() async {
   unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
 
   const secrets = FlutterSecureStorage();
-  final folder = await getApplicationSupportDirectory();
-  store = Store(folder);
   api = Api(apiAddress, (
     read: () => secrets.read(key: 'login'),
     write: (value) => secrets.write(key: 'login', value: value),
   ));
-  await api.restore();
+  final (folder, _) = await (getApplicationSupportDirectory(), api.restore()).wait;
+  store = Store(folder);
   downloads = Downloads(api, store, folder, FileDownloader());
   player = Player(api, store, Engine(), saved: downloads.audio, bitrate: fittingBitrate);
   router = makeRouter();

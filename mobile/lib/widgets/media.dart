@@ -825,9 +825,11 @@ class Fetch extends ConsumerWidget {
   final Widget Function(Object? data) builder;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ref
-      .watch(remote(path))
-      .show(what: what, bones: bones, retry: () => ref.invalidate(remote(path)), builder: builder);
+  Widget build(BuildContext context, WidgetRef ref) {
+    final answer = ref.watch(remote(path)), last = answerOrLast(ref, path);
+    if (!answer.hasValue && last != null) return builder(last);
+    return answer.show(what: what, bones: bones, retry: () => ref.invalidate(remote(path)), builder: builder);
+  }
 }
 
 /// 404 when it doesn't exist, 403 when it's someone else's. The catalogue doesn't always use the number.

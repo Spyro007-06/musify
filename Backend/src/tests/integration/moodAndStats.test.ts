@@ -64,7 +64,7 @@ describe('GET /api/user/stats', () => {
       { trackId: 'c', skipTime: 40, timestamp: at('2026-09-03T10:00:00Z') },
       { trackId: 'd', skipTime: 20, timestamp: at('2026-09-03T10:01:00Z') },
     ] as any);
-    saavnMock.getTracksCached.mockResolvedValue([song('b', ['y']), song('a', ['x'])]);
+    saavnMock.getTracks.mockResolvedValue([song('b', ['y']), song('a', ['x'])]);
     prismaMock.likedTrack.findMany.mockResolvedValue([{ trackId: 'a' }] as any);
 
     const res = await authed('get', '/api/user/stats?month=2026-09');
@@ -104,7 +104,7 @@ describe('GET /api/user/stats', () => {
       { trackId: 'b', skipTime: 30, timestamp: at('2026-09-20T11:00:00Z') },
       { trackId: 'b', skipTime: 30, timestamp: at('2026-09-20T11:00:05Z') }, // the duplicate
     ] as any);
-    saavnMock.getTracksCached.mockResolvedValue([song('a', ['x'])]);
+    saavnMock.getTracks.mockResolvedValue([song('a', ['x'])]);
 
     const res = await authed('get', '/api/user/stats?month=2026-09');
 
@@ -118,7 +118,7 @@ describe('GET /api/user/stats', () => {
       { trackId: 'gone', artistId: 'z', genre: 'hindi', sessionDuration: 200, timestamp: at('2026-09-05T10:10:00Z') }, // no longer in the catalog
     ] as any);
     prismaMock.skippedSongs.findMany.mockResolvedValue([] as any);
-    saavnMock.getTracksCached.mockResolvedValue([song('tumhiho', ['arijit']), song('duet', ['arijit', 'shreya'])]);
+    saavnMock.getTracks.mockResolvedValue([song('tumhiho', ['arijit']), song('duet', ['arijit', 'shreya'])]);
 
     const res = await authed('get', '/api/user/stats?month=2026-09');
 

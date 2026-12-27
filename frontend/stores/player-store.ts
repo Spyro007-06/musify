@@ -136,8 +136,10 @@ function getSavedQuality(): StreamQuality {
 const SESSION_KEY = 'musify_session';
 const SESSION_FIELDS = [
   'currentTrack', 'queue', 'originalQueue', 'currentIndex', 'userQueue',
-  'queueSource', 'recommendedIds', 'currentTime', 'duration',
+  'queueSource', 'recommendedIds',
 ] as const;
+// Apart from the queue, which can be hundreds of songs: too much to write out every 5s.
+const POSITION_KEY = 'musify_position';
 // Where the restored song was; applied once its stream loads on Play.
 let resumeAt = 0;
 let sessionSavedAt = -1;
@@ -147,6 +149,12 @@ function getSavedSession(): Partial<PlayerState> {
   try {
     const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
     if (!saved?.currentTrack?.id || !Array.isArray(saved.queue)) return {};
+    // Sessions saved before the position had its own key carry it themselves.
+    const position = JSON.parse(localStorage.getItem(POSITION_KEY) || 'null');
+    if (position?.trackId === saved.currentTrack.id) {
+      saved.currentTime = position.currentTime;
+      saved.duration = position.duration;
+    }
     resumeAt = Number(saved.currentTime) || 0;
     return { ...saved, originalQueue: saved.originalQueue ?? saved.queue, isPlaying: false, streamUrl: null };
   } catch {
@@ -154,14 +162,20 @@ function getSavedSession(): Partial<PlayerState> {
   }
 }
 
-// Saved when the song or queue changes, and every 5s of playback.
+// The song and queue are saved when they change, the position with them and every 5s of playback.
 function saveSession(state: PlayerState, prev: PlayerState) {
-  const changed = SESSION_FIELDS.some((k) => k !== 'currentTime' && k !== 'duration' && state[k] !== prev[k]);
+  const changed = SESSION_FIELDS.some((k) => state[k] !== prev[k]);
   if (!changed && Math.abs(state.currentTime - sessionSavedAt) < 5) return;
   sessionSavedAt = state.currentTime;
   try {
-    if (!state.currentTrack) localStorage.removeItem(SESSION_KEY);
-    else localStorage.setItem(SESSION_KEY, JSON.stringify(Object.fromEntries(SESSION_FIELDS.map((k) => [k, state[k]]))));
+    const { currentTrack, currentTime, duration } = state;
+    if (!currentTrack) {
+      localStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(POSITION_KEY);
+      return;
+    }
+    if (changed) localStorage.setItem(SESSION_KEY, JSON.stringify(Object.fromEntries(SESSION_FIELDS.map((k) => [k, state[k]]))));
+    localStorage.setItem(POSITION_KEY, JSON.stringify({ trackId: currentTrack.id, currentTime, duration }));
   } catch {
     // Full or blocked storage: the session just won't survive a reload.
   }
@@ -265,7 +279,7 @@ function prefetchTrackStream(track: Track) {
   // A saved song needs no network: its local URL is "warm" right away.
   offlineAudioUrl(track.id)
     .then(async (saved) => {
-      if (saved) return saved;
+      if (saved || track.audioUrl) return saved || track.audioUrl;
       const res = await musicApi.prefetchStream(track.id);
       return res.data?.url || (res.data as unknown as { streamUrl?: string })?.streamUrl;
     })
@@ -482,38 +496,52 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     });
 
     try {
-      // 3. Request playable stream URL only now (user initiated playback) —
-      // unless the song is saved in the app (plays from the phone, no data
-      // used) or we already warmed it while the previous track was playing.
+      // 3. Find the song's address: saved in the app (plays from the phone, no
+      // data used), warmed while the previous track was playing, or the one it
+      // came with. Asking the backend first would cost a round trip on every
+      // tap, and a minute while it wakes up.
       const savedUrl = await offlineAudioUrl(track.id);
       const cachedUrl = takeCachedStreamUrl(track.id);
       if (requestGen !== activePlaybackGeneration) return;
-      let streamUrl = savedUrl ?? cachedUrl ?? undefined;
+      let streamUrl = savedUrl ?? cachedUrl ?? track.audioUrl ?? undefined;
+      const isOwnUrl = !savedUrl && Boolean(streamUrl) && streamUrl === track.audioUrl;
+
+      const askForUrl = async () => {
+        const res = await musicApi.getStream(track.id);
+        return res.data?.url || (res.data as unknown as { streamUrl?: string })?.streamUrl;
+      };
+      // 4. Load audio into authoritative engine
+      const start = (url: string) => {
+        engine.load(url);
+        engine.setVolume(get().isMuted ? 0 : get().volume);
+        engine.setMuted(get().isMuted);
+        return engine.play();
+      };
 
       if (!streamUrl) {
-        const res = await musicApi.getStream(track.id);
-
+        streamUrl = await askForUrl();
         // Check if request is still active
-        if (requestGen !== activePlaybackGeneration) {
-          return; // Stale request, discard
-        }
-
-        streamUrl = res.data?.url || (res.data as unknown as { streamUrl?: string })?.streamUrl;
+        if (requestGen !== activePlaybackGeneration) return; // Stale request, discard
       }
-
       if (!streamUrl) {
         throw new Error('Playback stream URL unavailable for this track.');
       }
 
-      // 4. Load audio into authoritative engine
-      engine.load(streamUrl);
-      engine.setVolume(get().isMuted ? 0 : get().volume);
-      engine.setMuted(get().isMuted);
+      let played = await start(streamUrl);
+      if (requestGen !== activePlaybackGeneration) return;
 
-      const played = await engine.play();
-
-      if (requestGen !== activePlaybackGeneration) {
-        return;
+      if (played) {
+        // Asking is also what puts a song you pick in Recently Played. Guests have none.
+        if (isOwnUrl && !cachedUrl && useAuthStore.getState().isAuthenticated) musicApi.getStream(track.id).catch(() => {});
+      } else if (isOwnUrl && engine.hasError()) {
+        // The address may be from an old session, and the file has moved since.
+        const fresh = await askForUrl();
+        if (requestGen !== activePlaybackGeneration) return;
+        if (fresh && fresh !== streamUrl) {
+          streamUrl = fresh;
+          played = await start(fresh);
+          if (requestGen !== activePlaybackGeneration) return;
+        }
       }
       if (!played && engine.hasError()) {
         throw new Error("This track can't be played right now.");
@@ -964,14 +992,18 @@ function upcomingTrack({ queue, currentIndex, repeat, userQueue }: PlayerState):
 // In the last seconds the next song is buffered even if this one hasn't finished downloading.
 const FORCE_PRELOAD_SECONDS = 10;
 
+// Without crossfade the songs still overlap this long, because the next one takes a moment to start. Time
+// updates come every quarter of a second, so one of them always falls in it.
+const GAPLESS_OVERLAP_SECONDS = 0.3;
+
 // The playback generation already crossfaded out of, so it happens once per song.
 let crossfadedGeneration = -1;
 
 /**
- * Near the end of a song: buffer the next one on the engine's standby
- * element (so the switch is gapless), and with crossfade on, start it early
+ * Buffer the next song on the engine's standby element as soon as this one can
+ * spare the connection, so a skip is instant too, and at the end start it early
  * and fade between the two. Only once the next stream URL is already warm,
- * so the switch happens synchronously, with no network wait mid-fade.
+ * so the switch happens with no network wait mid-fade.
  */
 function prepareNextTrack(state: PlayerState, time: number) {
   const { currentTrack, isPlaying, duration, repeat, sleepAtTrackEnd, crossfadeSeconds } = state;
@@ -986,21 +1018,24 @@ function prepareNextTrack(state: PlayerState, time: number) {
 
   const remaining = duration - time;
   const engine = getAudioEngine();
-  if (remaining <= Math.max(PRELOAD_NEXT_SECONDS, crossfadeSeconds + 5)) engine.preload(url, remaining <= FORCE_PRELOAD_SECONDS);
+  // Who saves data gets it near the end only: after a skip to another song it was downloaded for nothing.
+  if (engine.streamsAtBest() || remaining <= Math.max(PRELOAD_NEXT_SECONDS, crossfadeSeconds + 5)) {
+    engine.preload(url, remaining <= FORCE_PRELOAD_SECONDS);
+  }
 
+  const overlap = crossfadeSeconds || (engine.isPreloaded(url) ? GAPLESS_OVERLAP_SECONDS : 0);
   const fade =
-    crossfadeSeconds > 0 &&
+    overlap > 0 &&
     !sleepAtTrackEnd && // "end of track" must stop at the real end
-    duration > crossfadeSeconds * 3 && // don't fade away most of a short clip
-    remaining <= crossfadeSeconds &&
+    duration > overlap * 3 && // don't fade away most of a short clip
+    remaining <= overlap &&
     crossfadedGeneration !== activePlaybackGeneration;
   if (!fade) return;
 
   crossfadedGeneration = activePlaybackGeneration;
-  engine.armCrossfade(crossfadeSeconds);
-  // Counts as a completed listen; the next song loads synchronously (URL cached).
-  state.nextTrack('ended');
-  engine.armCrossfade(0);
+  engine.armCrossfade(overlap);
+  // Counts as a completed listen. Disarmed only once the next song has loaded, which takes a moment even with its URL cached.
+  state.nextTrack('ended').finally(() => engine.armCrossfade(0));
 }
 
 // Warm the next track's stream URL whenever what "next" is changes — a

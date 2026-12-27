@@ -82,7 +82,7 @@ class Player extends ChangeNotifier {
   set quality(int value) {
     _choose('quality', value);
     engine.dropNext();
-    _nextId = null;
+    _nextId = _preparing = null;
   }
 
   /// When the music stops by itself: at a time, or with the end of a song.
@@ -117,7 +117,9 @@ class Player extends ChangeNotifier {
 
   int _breaks = 0, _failures = 0, _ticks = 0, _prepareAgain = 0;
   Timer? _ticker, _handover;
-  String? _nextId;
+
+  /// The next song, once the engine has it ready, and the one it's getting ready now.
+  String? _nextId, _preparing;
   DateTime _topUpAgain = DateTime(0);
   Future<void>? _refill;
   final _playedIds = <String>[];
@@ -262,7 +264,7 @@ class Player extends ChangeNotifier {
       _breaks = 0;
     }
     _dropHandover();
-    _nextId = null;
+    _nextId = _preparing = null;
     playing = active = _loading = true;
     _loaded = _interrupted = false;
     error = null;
@@ -280,7 +282,7 @@ class Player extends ChangeNotifier {
         url = await _address(track, fresh: failed > 0);
         if (turn != _turn) return;
         final from = position.value;
-        await engine.load(url, at: from, fade: fade);
+        await engine.load(url, at: from, fade: fade ?? _skipFade);
         if (turn != _turn) return;
         _loaded = true;
         // Moved while it loaded.
@@ -395,8 +397,10 @@ class Player extends ChangeNotifier {
     if (queue.repeat == RepeatMode.one || sleepAtEnd || duration == Duration.zero || _handover != null) return;
     final left = duration - now;
     final blend = duration > crossfade * 3 ? crossfade : Duration.zero;
-    final early = Duration(seconds: max(30, blend.inSeconds + 5));
-    if (left <= early && (engine.complete || left <= const Duration(seconds: 10))) unawaited(_prepareNext());
+    // As soon as this song can spare the connection, so a skip is instant too. Who saves data gets it near the end:
+    // after a skip to another song it was loaded for nothing.
+    final soon = engine.quality == 320 || left <= Duration(seconds: max(30, blend.inSeconds + 5));
+    if (soon && engine.ahead || left <= const Duration(seconds: 10)) unawaited(_prepareNext());
     if (!engine.nextReady) return;
     if (blend > Duration.zero) {
       if (left <= blend) unawaited(next(ended: true, fade: left));
@@ -413,19 +417,26 @@ class Player extends ChangeNotifier {
 
   Future<void> _prepareNext() async {
     final track = queue.next;
-    if (track == null || track.id == _nextId || _ticks < _prepareAgain) return;
-    _nextId = track.id;
+    if (track == null || track.id == _preparing || _ticks < _prepareAgain) return;
+    // The engine lets go of it when its connection breaks.
+    if (track.id == _nextId && engine.nextReady) return;
+    _preparing = track.id;
+    var ready = false;
     try {
       await _fitQuality();
       final url = await _address(track);
-      if (_nextId != track.id || await engine.prepare(url)) return;
+      ready = _preparing == track.id && await engine.prepare(url);
     } on Exception {
       // No address. A message has time until its turn comes.
     }
-    if (_nextId != track.id) return;
-    // Another try in five seconds.
-    _nextId = null;
-    _prepareAgain = _ticks + 20;
+    if (_preparing != track.id) return;
+    _preparing = null;
+    if (ready) {
+      _nextId = track.id;
+    } else {
+      // Another try in five seconds.
+      _prepareAgain = _ticks + 20;
+    }
   }
 
   // ------ Similar songs, history, saving ------
@@ -493,6 +504,9 @@ class Player extends ChangeNotifier {
     unawaited(store.write('position', {'id': current!.id, 'ms': position.value.inMilliseconds}));
   }
 }
+
+/// A skip to a song that is ready: long enough to cover the moment in which a player starts, too short to hear a blend.
+const _skipFade = Duration(milliseconds: 150);
 
 Uri? _notSaved(String id) => null;
 Future<int> _best() async => 320;

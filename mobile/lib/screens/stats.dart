@@ -14,7 +14,6 @@ int get _offset => DateTime.now().timeZoneOffset.inMinutes;
 
 String statsPath(DateTime month) =>
     '/user/stats?month=${month.year}-${'${month.month}'.padLeft(2, '0')}&tzOffset=$_offset';
-String wrappedPath(int year) => '/user/wrapped?year=$year&tzOffset=$_offset';
 
 /// Your month in music.
 class StatsScreen extends ConsumerStatefulWidget {
@@ -62,7 +61,6 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
                 fill: const Color(0x14ffffff),
                 onTap: current ? null : () => _go(1),
               ),
-              const WrappedLink(),
             ],
           ),
         ),
@@ -175,32 +173,11 @@ class _StatsScreenState extends ConsumerState<StatsScreen> {
   );
 }
 
-/// To your year in music. Only in December: the year is nearly over then.
-class WrappedLink extends StatelessWidget {
-  const WrappedLink({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    if (now.month != 12) return const SizedBox.shrink();
-    return GhostPill(
-      'Your ${now.year} Wrapped',
-      icon: LucideIcons.sparkles,
-      size: 14,
-      height: 48,
-      onTap: () => open('/library/wrapped'),
-    );
-  }
-}
-
 /// How much of each. The longest bar is as wide as the page.
 class Bars extends StatelessWidget {
-  const Bars(this.rows, {super.key, required this.line, this.lit = 0});
+  const Bars(this.rows, {super.key, required this.line});
   final List<(String, int)> rows;
   final String Function(int value) line;
-
-  /// The row that stands out.
-  final int lit;
 
   @override
   Widget build(BuildContext context) {
@@ -228,7 +205,7 @@ class Bars extends StatelessWidget {
                     child: LinearProgressIndicator(
                       value: value / most,
                       minHeight: 8,
-                      color: i == lit ? brand400 : neutral500,
+                      color: i == 0 ? brand400 : neutral500,
                       backgroundColor: const Color(0x14ffffff),
                     ),
                   ),

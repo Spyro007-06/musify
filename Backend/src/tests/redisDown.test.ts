@@ -52,3 +52,45 @@ describe('with Redis unreachable', () => {
     }
   });
 });
+
+describe('with Redis answering', () => {
+  const realFetch = global.fetch;
+  const saved = new Map<string, unknown>();
+
+  beforeEach(() => {
+    jest.resetModules();
+    saved.clear();
+    // Upstash over HTTP: commands as arrays, one alone or several together, answers base64-encoded.
+    const run = ([command, ...args]: string[]) => {
+      if (command.toLowerCase() === 'set') saved.set(args[0], args[1]);
+      const read = (key: string) => (saved.has(key) ? Buffer.from(String(saved.get(key))).toString('base64') : null);
+      const name = command.toLowerCase();
+      return { result: name === 'get' ? read(args[0]) : name === 'mget' ? args.map(read) : 'OK' };
+    };
+    global.fetch = (async (_url: any, init: any) => {
+      const body = JSON.parse(init.body);
+      return new Response(JSON.stringify(Array.isArray(body[0]) ? body.map(run) : run(body)));
+    }) as any;
+    process.env.UPSTASH_REDIS_REST_URL = 'https://redis.test';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'test-token';
+  });
+  afterEach(() => {
+    global.fetch = realFetch;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+  });
+
+  it('shares a call still running, and finds saved songs again after a restart', async () => {
+    const { withCache, withSongCache, clearMemoryCache } = await import('@utils/cache');
+    const fn = jest.fn(async () => 'page');
+    expect(await Promise.all([withCache('artist', 60, fn), withCache('artist', 60, fn)])).toEqual(['page', 'page']);
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    const fetchSongs = jest.fn(async (ids: string[]) => ids.map((id) => ({ id })));
+    await withSongCache(['a', 'b'], 60, fetchSongs);
+    await new Promise((resolve) => setTimeout(resolve, 20)); // the writes aren't waited for
+    clearMemoryCache(); // as a restart does
+    expect(await withSongCache(['c', 'b', 'a'], 60, fetchSongs)).toEqual([{ id: 'c' }, { id: 'b' }, { id: 'a' }]);
+    expect(fetchSongs).toHaveBeenLastCalledWith(['c']);
+  });
+});

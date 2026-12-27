@@ -14,8 +14,6 @@ import { pluralize } from '@/lib/utils/pluralize';
 export default function RecentlyPlayedPage() {
   const playFrom = usePlayerStore((s) => s.playFrom);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
 
   const {
     data: recentlyPlayed,
@@ -28,8 +26,7 @@ export default function RecentlyPlayedPage() {
   const hasTracks = Boolean(recentlyPlayed && recentlyPlayed.length > 0);
 
   // Check if active track is from this recently played list
-  const isCollectionPlaying =
-    isPlaying && currentTrack && recentlyPlayed?.some((t) => t.id === currentTrack.id);
+  const isCollectionPlaying = usePlayerStore((s) => s.isPlaying && !!recentlyPlayed?.some((t) => t.id === s.currentTrack?.id));
 
   const handlePlayAll = () => {
     if (!recentlyPlayed || recentlyPlayed.length === 0) return;

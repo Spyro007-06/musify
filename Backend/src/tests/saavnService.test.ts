@@ -237,41 +237,26 @@ describe('SaavnService', () => {
     });
   });
 
-  describe('getTracksCached — batches through getTracks rather than one call per id', () => {
-    // Redis is unconfigured in the test env (see tests/setup/env.ts), so
-    // every id is a cache "miss" and this exercises the real fetch path —
-    // the actual bug this covers (one bad id must not sink the whole
-    // batch) lives entirely in that path regardless of caching.
-    it('returns [] without calling the catalog for an empty id list', async () => {
-      const result = await saavn.getTracksCached([]);
-      expect(result).toEqual([]);
-      expect(mockGetSongByIds).not.toHaveBeenCalled();
-    });
-
-    it('fetches every id in a single batched call, not one call per id', async () => {
-      mockGetSongByIds.mockResolvedValue([rawSong({ id: 's1' }), rawSong({ id: 's2' })]);
-      await saavn.getTracksCached(['s1', 's2']);
-      expect(mockGetSongByIds).toHaveBeenCalledTimes(1);
-    });
-
-    it('a track the catalog has no data for is simply omitted, not thrown — valid ids in the same batch still resolve', async () => {
-      // getTracks already drops ids missing from the catalog's response
-      // rather than erroring per-id (see the block above) — this is what
-      // getTracksCached relies on for one bad id not failing the batch.
-      mockGetSongByIds.mockResolvedValue([rawSong({ id: 's1' })]);
-      const result = await saavn.getTracksCached(['s1', 'missing']);
-      expect(result.map((t: any) => t.id)).toEqual(['s1']);
-    });
-
-    it('preserves input order', async () => {
+  describe('getTracks — keeps songs, so a playlist opened again asks JioSaavn only for the new ones', () => {
+    it('asks for all missing songs in one call, then not again, and keeps the order asked for', async () => {
       mockGetSongByIds.mockResolvedValue([rawSong({ id: 's2' }), rawSong({ id: 's1' })]);
-      const result = await saavn.getTracksCached(['s1', 's2']);
-      expect(result.map((t: any) => t.id)).toEqual(['s1', 's2']);
+      expect((await saavn.getTracks(['s1', 's2'])).map((t: any) => t.id)).toEqual(['s1', 's2']);
+      expect(mockGetSongByIds).toHaveBeenCalledTimes(1);
+
+      mockGetSongByIds.mockResolvedValue([rawSong({ id: 's3' })]);
+      expect((await saavn.getTracks(['s3', 's2', 's1'])).map((t: any) => t.id)).toEqual(['s3', 's2', 's1']);
+      expect(mockGetSongByIds).toHaveBeenLastCalledWith({ songIds: 's3' });
+      expect(await saavn.getTrack('s1')).toMatchObject({ id: 's1' });
+      expect(mockGetSongByIds).toHaveBeenCalledTimes(2);
     });
 
-    it('a genuine upstream failure for the batch still propagates as SaavnUpstreamError', async () => {
-      mockGetSongByIds.mockRejectedValue(new Error('ECONNRESET'));
-      await expect(saavn.getTracksCached(['s1'])).rejects.toBeInstanceOf(SaavnUpstreamError);
+    it('asks again for a song that was missing, and after a failure', async () => {
+      mockGetSongByIds.mockResolvedValueOnce([rawSong({ id: 's1' })]);
+      expect((await saavn.getTracks(['s1', 'late'])).map((t: any) => t.id)).toEqual(['s1']);
+      mockGetSongByIds.mockRejectedValueOnce(new Error('ECONNRESET'));
+      await expect(saavn.getTracks(['s1', 'late'])).rejects.toBeInstanceOf(SaavnUpstreamError);
+      mockGetSongByIds.mockResolvedValueOnce([rawSong({ id: 'late' })]);
+      expect((await saavn.getTracks(['s1', 'late'])).map((t: any) => t.id)).toEqual(['s1', 'late']);
     });
   });
 
@@ -483,7 +468,14 @@ describe('SaavnService', () => {
       expect(await saavn.getArtistTopTracks('a1')).toEqual([expect.objectContaining({ id: 's1' })]);
 
       mockGetArtistById.mockResolvedValue({ ...rawArtist(), topSongs: undefined });
-      expect(await saavn.getArtistTopTracks('a1')).toEqual([]);
+      expect(await saavn.getArtistTopTracks('a2')).toEqual([]);
+    });
+
+    it('serves a whole artist page from one JioSaavn call', async () => {
+      mockGetArtistById.mockResolvedValue({ ...rawArtist(), topSongs: [rawSong()], topAlbums: [rawAlbum()], similarArtists: [] });
+      const page = await Promise.all([saavn.getArtist('a1'), saavn.getArtistTopTracks('a1'), saavn.getArtistAlbums('a1'), saavn.getRelatedArtists('a1')]);
+      expect(page).toMatchObject([{ id: 'a1' }, [{ id: 's1' }], [{ id: 'al1' }], []]);
+      expect(mockGetArtistById).toHaveBeenCalledTimes(1);
     });
 
     it('getArtistTopTracks classifies an upstream failure as SaavnUpstreamError', async () => {

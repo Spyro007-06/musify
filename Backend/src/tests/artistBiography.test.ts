@@ -1,5 +1,6 @@
 // Runs the real jiosaavn-sdk; only fetch is faked.
 import { SaavnService } from '@services/saavn.service';
+import { clearMemoryCache } from '@utils/cache';
 import { fixMojibake } from '@utils/fixMojibake';
 
 const page = {
@@ -17,7 +18,10 @@ describe('artist biography', () => {
       { title: 'Early Years', text: 'He sang Rafiâ€™s song\r\nâ€œKya Huaâ€\u009d.\r\n', sequence: 2 },
       { title: 'Awards', text: ' ', sequence: 3 },
     ]);
-    const respond = (body: object) => jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(body)));
+    const respond = (body: object) => {
+      clearMemoryCache(); // the same artist again
+      jest.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(body)));
+    };
     const saavn = SaavnService.getInstance();
 
     respond({ ...page, bio });

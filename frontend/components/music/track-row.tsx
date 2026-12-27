@@ -35,9 +35,11 @@ export function TrackRow({
   className,
 }: TrackRowProps) {
   const router = useRouter();
-  const { isAuthenticated, isOffline } = useAuthStore();
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
+  const isOffline = useAuthStore((s) => s.isOffline);
+  // Not the whole currentTrack: every row on the page would redraw at each song change.
+  const isCurrentTrack = usePlayerStore((s) => s.currentTrack?.id === track.id);
+  const isTrackPlaying = usePlayerStore((s) => s.isPlaying && s.currentTrack?.id === track.id);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const playTrack = usePlayerStore((s) => s.playTrack);
 
@@ -46,9 +48,6 @@ export function TrackRow({
   // In the lower half of the screen the menu opens upwards, or the player bar would cover it.
   const [menuOpensUp, setMenuOpensUp] = React.useState(false);
   const menuRef = useOutsidePress<HTMLDivElement>(isMenuOpen, () => setIsMenuOpen(false));
-
-  const isCurrentTrack = currentTrack?.id === track.id;
-  const isTrackPlaying = isCurrentTrack && isPlaying;
 
   const artwork = track.artwork;
   const artistNames = track.artists?.map((a) => a.name).join(', ') || 'Unknown Artist';
@@ -343,13 +342,7 @@ export function TrackRow({
       </div>
 
       {/* Embedded AddToPlaylistModal if triggered locally */}
-      {!onAddToPlaylist && (
-        <AddToPlaylistModal
-          isOpen={isAddModalOpen}
-          onClose={() => setIsAddModalOpen(false)}
-          track={track}
-        />
-      )}
+      {isAddModalOpen && <AddToPlaylistModal isOpen onClose={() => setIsAddModalOpen(false)} track={track} />}
     </>
   );
 }

@@ -38,7 +38,15 @@ class Engine {
   void Function() onStop = () {};
 
   final _players = [
-    for (var i = 0; i < 2; i++) AudioPlayer(handleInterruptions: false, handleAudioSessionActivation: false),
+    for (var i = 0; i < 2; i++)
+      AudioPlayer(
+        handleInterruptions: false,
+        handleAudioSessionActivation: false,
+        // One second of sound is enough to start, as in newer versions of Android's player. This one waits for 2.5.
+        audioLoadConfiguration: const AudioLoadConfiguration(
+          androidLoadControl: AndroidLoadControl(bufferForPlaybackDuration: _second),
+        ),
+      ),
   ];
   int _active = 0;
   AudioPlayer get _now => _players[_active];
@@ -68,8 +76,11 @@ class Engine {
   /// The next song can start at once.
   bool get nextReady => _next != null;
 
-  /// The rest of the song is on the phone, so the next one can have the connection.
-  bool get complete => duration != null && _now.bufferedPosition >= duration! - _second;
+  /// Half a minute of the song, or the rest of it, is on the phone. So the next one can have the connection.
+  bool get ahead {
+    final end = duration, loaded = _now.bufferedPosition;
+    return end != null && (loaded >= end - _second || loaded - position >= const Duration(seconds: 30));
+  }
 
   Future<void> _listenToPhone() async {
     final session = await AudioSession.instance;

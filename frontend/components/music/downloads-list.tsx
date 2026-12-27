@@ -14,8 +14,6 @@ export function DownloadsList() {
   const [tracks, setTracks] = React.useState<Track[] | null>(null);
   const playFrom = usePlayerStore((s) => s.playFrom);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
 
   // Re-read whenever a song is saved or removed.
   React.useEffect(() => {
@@ -24,7 +22,7 @@ export function DownloadsList() {
       .catch(() => setTracks([]));
   }, [ids]);
 
-  const isListPlaying = isPlaying && !!currentTrack && !!tracks?.some((t) => t.id === currentTrack.id);
+  const isListPlaying = usePlayerStore((s) => s.isPlaying && !!tracks?.some((t) => t.id === s.currentTrack?.id));
   const play = (track: Track) => {
     if (tracks) playFrom('Downloads', track, tracks);
   };
