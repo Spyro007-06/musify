@@ -9,10 +9,21 @@ import '../play_queue.dart';
 import '../theme.dart';
 import '../widgets/basics.dart';
 import '../widgets/media.dart';
+import '../widgets/playlists.dart';
+import '../widgets/swipe.dart';
+import 'lyrics.dart';
 
 /// The song that plays, over the whole screen.
-class PlayerScreen extends StatelessWidget {
+class PlayerScreen extends StatefulWidget {
   const PlayerScreen({super.key});
+
+  @override
+  State<PlayerScreen> createState() => _PlayerScreenState();
+}
+
+class _PlayerScreenState extends State<PlayerScreen> {
+  /// The lyrics instead of the cover. Stays that way until you switch back.
+  static bool _lyrics = false;
 
   @override
   Widget build(BuildContext context) => PullDown(
@@ -32,7 +43,7 @@ class PlayerScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                   child: Column(
                     children: [
-                      _Header(track),
+                      _Header(track, lyrics: _lyrics, onLyrics: () => setState(() => _lyrics = !_lyrics)),
                       Expanded(
                         // Small screens and large letters: scroll rather than cut off.
                         child: LayoutBuilder(
@@ -40,7 +51,10 @@ class PlayerScreen extends StatelessWidget {
                             child: ConstrainedBox(
                               constraints: BoxConstraints(minHeight: space.maxHeight),
                               child: Center(
-                                child: SizedBox(width: 512, child: _Body(track, height: space.maxHeight)),
+                                child: SizedBox(
+                                  width: 512,
+                                  child: _Body(track, height: space.maxHeight, lyrics: _lyrics),
+                                ),
                               ),
                             ),
                           ),
@@ -118,8 +132,10 @@ class _Glow extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header(this.track);
+  const _Header(this.track, {required this.lyrics, required this.onLyrics});
   final Track track;
+  final bool lyrics;
+  final VoidCallback onLyrics;
 
   @override
   Widget build(BuildContext context) {
@@ -134,6 +150,8 @@ class _Header extends StatelessWidget {
           color: neutral300,
           onTap: () => router.pop(),
         ),
+        // As wide as the buttons on the other side, so the words are in the middle.
+        const SizedBox(width: 44),
         Expanded(
           child: Column(
             children: [
@@ -154,6 +172,13 @@ class _Header extends StatelessWidget {
             ],
           ),
         ),
+        IconTap(
+          LucideIcons.micVocal,
+          label: lyrics ? 'Show artwork' : 'Show lyrics',
+          selected: lyrics,
+          color: lyrics ? brand400 : neutral300,
+          onTap: onLyrics,
+        ),
         IconTap(LucideIcons.listMusic, label: 'Queue', color: neutral300, onTap: () => open('/queue')),
       ],
     );
@@ -161,9 +186,10 @@ class _Header extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body(this.track, {required this.height});
+  const _Body(this.track, {required this.height, required this.lyrics});
   final Track track;
   final double height;
+  final bool lyrics;
 
   @override
   Widget build(BuildContext context) {
@@ -172,19 +198,29 @@ class _Body extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         const SizedBox(height: 16),
-        Container(
-          // As big as fits with everything below it.
-          constraints: BoxConstraints(maxWidth: (height - 270).clamp(140, 420)),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: const Color(0x1affffff)),
-            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 40, offset: Offset(0, 16))],
+        // As big as fits with everything below it.
+        if (lyrics)
+          SizedBox(height: (height - 270).clamp(220, 640), child: Lyrics(track))
+        else
+          Swipe(
+            onLeft: player.next,
+            onRight: () => player.previous(restart: false),
+            child: Center(
+              heightFactor: 1,
+              child: Container(
+                constraints: BoxConstraints(maxWidth: (height - 270).clamp(140, 420)),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0x1affffff)),
+                  boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 40, offset: Offset(0, 16))],
+                ),
+                child: AspectRatio(
+                  aspectRatio: 1,
+                  child: FittedBox(child: Cover(track.artwork, size: 400, radius: 16, icon: LucideIcons.disc3)),
+                ),
+              ),
+            ),
           ),
-          child: AspectRatio(
-            aspectRatio: 1,
-            child: FittedBox(child: Cover(track.artwork, size: 400, radius: 16, icon: LucideIcons.disc3)),
-          ),
-        ),
         const SizedBox(height: 28),
         Padding(
           padding: const EdgeInsets.only(left: 8),
@@ -205,6 +241,7 @@ class _Body extends StatelessWidget {
                   ],
                 ),
               ),
+              IconTap(LucideIcons.listPlus, label: 'Add to playlist', onTap: () => addToPlaylist(context, track)),
               ListenableBuilder(
                 listenable: downloads,
                 builder: (context, _) => Tap(

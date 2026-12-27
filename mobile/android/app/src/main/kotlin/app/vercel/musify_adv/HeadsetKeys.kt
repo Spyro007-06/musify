@@ -4,10 +4,14 @@ import android.app.AppComponentFactory
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaControllerCompat
 import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import android.util.Log
 import android.view.KeyEvent
 import com.ryanheise.audioservice.AudioService
+import com.ryanheise.audioservice.AudioServicePlugin
 import com.ryanheise.audioservice.MediaButtonReceiver
 
 // audio_service treats a headset's Play and Pause keys as one play/pause toggle, so taking out an earbud
@@ -19,11 +23,43 @@ private fun Intent.key(): KeyEvent? =
 class MusifyAudioService : AudioService() {
     override fun onCreate() {
         super.onCreate()
+        answerDart(AudioServicePlugin.getFlutterEngine(this), applicationContext)
         try {
             val field = AudioService::class.java.getDeclaredField("mediaSession").apply { isAccessible = true }
-            (field.get(this) as MediaSessionCompat).setCallback(Keys())
+            val session = field.get(this) as MediaSessionCompat
+            session.setCallback(Keys())
+            session.controller.registerCallback(Changes())
         } catch (e: Exception) {
-            Log.e("Musify", "Headset Play and Pause keys act as a toggle", e)
+            Log.e("Musify", "Headset Play and Pause keys act as a toggle, and the widget stands still", e)
+        }
+    }
+
+    /** Tells the widget. */
+    private inner class Changes : MediaControllerCompat.Callback() {
+        /** What the widget hasn't heard yet. */
+        private var news: MediaMetadataCompat? = null
+
+        override fun onMetadataChanged(song: MediaMetadataCompat?) {
+            news = song
+            tell()
+        }
+
+        override fun onPlaybackStateChanged(state: PlaybackStateCompat?) = tell()
+
+        private fun tell() {
+            // Idle, the app only says what it would go on with, and a cover can still arrive after logging out.
+            val song = if (playbackState == PlaybackStateCompat.STATE_NONE) null else news
+            if (song != null) {
+                news = null
+                SongWidget.song(
+                    this@MusifyAudioService,
+                    song.getString(MediaMetadataCompat.METADATA_KEY_TITLE),
+                    song.getString(MediaMetadataCompat.METADATA_KEY_ARTIST),
+                    // Where audio_service keeps the picture. Comes a moment after the song.
+                    song.getString("artCacheFile"),
+                )
+            }
+            SongWidget.playing(this@MusifyAudioService, isPlaying)
         }
     }
 

@@ -13,10 +13,14 @@ import 'package:musify/main.dart';
 import 'package:musify/models.dart';
 import 'package:musify/player.dart';
 import 'package:musify/router.dart';
+import 'package:musify/screens/home.dart';
 import 'package:musify/screens/search.dart';
+import 'package:musify/screens/wrapped.dart';
+import 'package:musify/widgets/basics.dart';
 import 'package:musify/widgets/media.dart';
 
 import 'downloads_test.dart' show FakeLoader;
+import 'fake_backend.dart' show numbers, year;
 import 'player_test.dart' show FakeEngine, FakeStore;
 
 /// Answers from a list instead of the network.
@@ -26,6 +30,8 @@ class PageApi extends Api {
   final answers = <String, Object?>{};
   final waiting = <String, Completer<void>>{};
   final calls = <String>[];
+
+  /// What came with the last request to a path.
   final sent = <String, Json?>{};
   String newest = version;
   bool offline = false;
@@ -36,7 +42,12 @@ class PageApi extends Api {
   @override
   Future<dynamic> get(String path, [Map<String, String>? query]) async {
     calls.add(path);
-    final page = query?['q'] == null ? path : '$path ${query!['q']}';
+    if (query != null) sent[path] = query;
+    final page = path.startsWith('/music/mood/')
+        ? '/music/mood'
+        : query?['q'] == null
+        ? path
+        : '$path ${query!['q']}';
     await waiting[page]?.future;
     reached.value = !offline;
     if (offline) throw const ApiError(0, "Can't reach Musify. Check your internet connection.");
@@ -46,10 +57,18 @@ class PageApi extends Api {
     return answer is ApiError ? throw answer : answer;
   }
 
+  /// The answer to a change, when a test has one for it.
+  Future<dynamic> _change(String call, [Json? body]) async {
+    calls.add(call);
+    if (body != null) sent[call.split(' ').last] = body;
+    await waiting[call]?.future;
+    final answer = answers[call];
+    return answer is ApiError ? throw answer : answer;
+  }
+
   @override
   Future<dynamic> post(String path, [Json? body]) async {
-    calls.add('POST $path');
-    sent[path] = body;
+    final answer = await _change('POST $path', body);
     if (const ['/auth/login', '/auth/signup', '/auth/new-password'].contains(path)) {
       return {'user': listener, 'accessToken': 't'};
     }
@@ -58,10 +77,13 @@ class PageApi extends Api {
       if (body!['code'] != '123456') throw const ApiError(400, 'That code is wrong or has expired.');
       return {'resetToken': 'from the right code'};
     }
+    return answer;
   }
 
   @override
-  Future<dynamic> delete(String path) async => calls.add('DELETE $path');
+  Future<dynamic> put(String path, [Json? body]) => _change('PUT $path', body);
+  @override
+  Future<dynamic> delete(String path) => _change('DELETE $path');
   @override
   void report(String method, String path, [Json? body]) {}
 }
@@ -125,6 +147,59 @@ final catalogue = <String, Object?>{
   '/artists/a1/related': [
     for (var i = 0; i < 4; i++) {...artist, 'id': 'r$i'},
   ],
+  '/music/recommended': {'basis': 'history', 'tracks': songs},
+  '/music/mood': [for (var i = 0; i < 4; i++) playlist('m$i', owner: 'JioSaavn')],
+  '/music/categories': [
+    for (final name in ['Tamil', 'Hip-Hop & Rap from the Coast', 'Kannada'])
+      {'id': name.split(' ').first.toLowerCase(), 'name': name, 'gradient': 'from-[#4720ca] to-[#0b0b0f]'},
+  ],
+  '/music/albums': [
+    for (var i = 0; i < 6; i++) {...album, 'id': 'al$i', 'artist': artist},
+  ],
+  for (final s in songs) '/music/tracks/${s['id']}': s,
+  '/music/tracks/s0/lyrics': {
+    'synced': true,
+    'instrumental': false,
+    'lines': [
+      for (var i = 0; i < 30; i++) {'time': i * 10, 'text': i == 3 ? '' : 'Line $i \u0bb5\u0bb0\u0bbf'},
+    ],
+  },
+  '/music/tracks/s0/lyrics/translation': {
+    'lines': [
+      for (var i = 0; i < 30; i++) {'latin': 'Vari $i', 'meaning': 'Row $i'},
+    ],
+  },
+  '/recommendations': [
+    {'id': 'a', 'title': 'Trending Tracks', 'subtitle': 'Popular on Musify today', 'type': 'tracks', 'items': songs},
+    {'id': 'b', 'title': 'Moods', 'subtitle': 'For every hour', 'type': 'categories', 'items': <Object>[]},
+  ],
+  '/recommendations/discover': songs,
+  '/recommendations/songs': songs,
+  '/recommendations/albums': [album],
+  '/recommendations/artists': [artist],
+  '/ai/recommendations': [
+    for (var i = 0; i < 12; i++) {'trackId': 's$i', 'score': .87, 'reason': 'You play a lot of film music'},
+  ],
+  '/user/mood': {'mood': null},
+  '/user/preferences': {
+    'favouriteLanguages': ['tamil'],
+    'favouriteGenres': ['pop'],
+    'favouriteArtists': ['a1'],
+    'favouriteAlbums': <Object>[],
+    'favouriteMoods': ['late night'],
+  },
+  '/user/stats': {
+    ...numbers,
+    'topTracks': [
+      for (final s in songs.take(5)) {'track': s, 'plays': 12},
+    ],
+  },
+  '/user/wrapped': {
+    ...year,
+    'topTracks': [
+      for (final s in songs.take(5)) {'track': s, 'plays': 12},
+    ],
+  },
   '/search vikram': {
     'tracks': songs,
     'albums': [
@@ -199,6 +274,34 @@ void main() {
 
   String here() => router.state.uri.toString();
 
+  /// A phone that shows a whole page at once.
+  void tall(WidgetTester tester) {
+    tester.view
+      ..devicePixelRatio = 1
+      ..physicalSize = const Size(400, 3000);
+    addTearDown(tester.view.reset);
+  }
+
+  /// Taps these words, or what a finder finds.
+  Future<void> tap(WidgetTester tester, Object what) async {
+    await tester.tap(what is Finder ? what : find.text('$what').hitTestable().last);
+    await pass(tester, 1);
+  }
+
+  /// What the app asks Android itself for.
+  List<MethodCall> listenToPhone(WidgetTester tester) {
+    const phone = MethodChannel('musify/phone');
+    final calls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phone, (call) async => calls.add(call));
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phone, null));
+    return calls;
+  }
+
+  /// The songs on the page, as they are listed.
+  List<String> listed(WidgetTester tester) => [
+    for (final row in tester.widgetList<SongRow>(find.byType(SongRow))) row.track.id,
+  ];
+
   group('fits and speaks:', () {
     final screens = {
       '/home': 'Personalized For You',
@@ -211,6 +314,12 @@ void main() {
       '/albums/al1': 'Anirudh Ravichander',
       '/artists/a1': 'Verified Artist',
       '/playlists/p1': 'Downloaded',
+      '/ai/playlist': 'AI Playlist Generator',
+      '/settings': 'Audio & Playback',
+      '/library/stats': 'Your month in music',
+      '/discover': 'Discover Weekly',
+      '/browse': 'Genres & Moods',
+      '/browse?genre=hip-hop': 'Hip-Hop & Rap from the Coast',
       '/login': 'Welcome back.',
       '/signup': 'Find your frequency.',
       '/forgot-password': 'Forgot your password?',
@@ -252,8 +361,9 @@ void main() {
 
           // Every part of the page has to be built for a mistake to show.
           final page = find.byType(Scrollable).hitTestable();
-          for (var i = 0; i < 12 && page.evaluate().isNotEmpty; i++) {
+          for (var i = 0; i < 60 && page.evaluate().isNotEmpty; i++) {
             await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+            if (tester.state<ScrollableState>(page.first).position.extentAfter == 0) break;
             await tester.drag(page.first, const Offset(0, -500), warnIfMissed: false);
             await tester.pump(const Duration(milliseconds: 500));
           }
@@ -262,6 +372,40 @@ void main() {
           await finish(tester);
         });
       }
+    }
+
+    for (final (size, letters) in const [(Size(320, 568), 1.0), (Size(360, 740), 2.0)]) {
+      testWidgets('lyrics and Wrapped at ${size.width.round()} wide, letters x$letters', (tester) async {
+        tester.view
+          ..devicePixelRatio = 1
+          ..physicalSize = size;
+        tester.platformDispatcher.textScaleFactorTestValue = letters;
+        addTearDown(tester.view.reset);
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        await start(tester, path: '/library/stats');
+        player.playFrom('Trending Now', Track(songs.first), Track.list(songs));
+        open('/player');
+        await pass(tester, 1);
+        for (final button in ['Show lyrics', 'Latin script', 'Meaning', 'Original', 'Show artwork']) {
+          await tester.ensureVisible(find.bySemanticsLabel(button));
+          await tester.pump();
+          await tester.tap(find.bySemanticsLabel(button));
+          await pass(tester, 1);
+        }
+        router.pop();
+        await pass(tester, 1);
+        open('/library/wrapped');
+        await pass(tester, 1);
+        expect(find.text('YOUR YEAR IN MUSIC'), findsOneWidget);
+        for (var i = 0; i < 9; i++) {
+          await tester.tap(find.bySemanticsLabel('Next page'));
+          await pass(tester, 1);
+        }
+        await tester.tap(find.text('Done'));
+        await pass(tester, 1);
+        expect((here(), tester.takeException()), ('/library/stats', null));
+        await finish(tester);
+      });
     }
 
     testWidgets('the menus', (tester) async {
@@ -481,8 +625,9 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('logging out clears the player and goes to the login page', (tester) async {
+    testWidgets('logging out clears the player and the widget, and goes to the login page', (tester) async {
       await start(tester);
+      final phone = listenToPhone(tester);
       player.playFrom('Trending Now', Track(songs.first), Track.list(songs));
       lastSearch = 'anirudh';
       await pass(tester, 1);
@@ -491,6 +636,7 @@ void main() {
       await tester.tap(find.text('Log out'));
       await pass(tester, 1);
       expect((here(), player.current, lastSearch), ('/login', null, ''));
+      expect(phone.last.method, 'forgetSong');
       await finish(tester);
     });
 
@@ -505,9 +651,11 @@ void main() {
       // Home is still there to look at, and trying again doesn't lead away from it.
       await tester.tap(find.text('Home'));
       await pass(tester, 1);
-      await tester.drag(find.text("Today's biggest hits"), const Offset(0, -200)); // Out from under the mini player.
+      final page = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(find.text('Retry').first, 200, scrollable: page);
+      await tester.drag(page, const Offset(0, -200)); // Out from under the mini player.
       await pass(tester, 1);
-      await tester.tap(find.text('Retry').first);
+      await tester.tap(find.text('Retry').hitTestable().first);
       await pass(tester, 1);
       expect(here(), '/home');
       await finish(tester);
@@ -516,11 +664,11 @@ void main() {
     testWidgets('once there is a connection, everything that failed loads by itself', (tester) async {
       tester.view
         ..devicePixelRatio = 1
-        ..physicalSize = const Size(400, 3000);
+        ..physicalSize = const Size(400, 12000);
       addTearDown(tester.view.reset);
       backend.offline = true;
       await start(tester);
-      expect(find.textContaining('Unable to load'), findsNWidgets(3));
+      expect(find.textContaining('Unable to load').evaluate().length, greaterThan(10));
       backend.offline = false;
       await tester.tap(find.text('Retry').first);
       await pass(tester, 1);
@@ -529,6 +677,8 @@ void main() {
     });
 
     testWidgets('coming back to the app tries again too', (tester) async {
+      tester.view.physicalSize = const Size(2400, 9000);
+      addTearDown(tester.view.reset);
       backend.offline = true;
       await start(tester);
       backend.offline = false;
@@ -646,6 +796,378 @@ void main() {
     });
   });
 
+  testWidgets('albums and artists are shared as their page on the website', (tester) async {
+    await start(tester, path: '/albums/al1');
+    final phone = listenToPhone(tester);
+    await tap(tester, find.bySemanticsLabel('Share album'));
+    open('/artists/a1');
+    await pass(tester, 1);
+    await tap(tester, find.bySemanticsLabel('Share artist'));
+    expect(
+      [for (final call in phone) '${call.arguments}'.split('\n').last],
+      ['$website/albums/al1', '$website/artists/a1'],
+    );
+    await finish(tester);
+  });
+
+  group('playlists of your own:', () {
+    testWidgets('a new one, with the song that you added to it', (tester) async {
+      backend.answers['POST /playlists'] = playlist('new');
+      await start(tester, path: '/library/liked');
+      await tester.longPress(find.textContaining('Song 0 '));
+      await pass(tester, 1);
+      await tap(tester, 'Add to playlist');
+      await tap(tester, 'Create New Playlist');
+      await tap(tester, 'Create Playlist');
+      expect(find.text('Playlist title is required'), findsOneWidget);
+      await tester.enterText(find.byType(TextField).first, ' Drive ');
+      await tap(tester, 'Create Playlist');
+      expect(backend.sent['/playlists'], {'title': 'Drive', 'description': '', 'isPublic': true});
+      expect(backend.sent['/playlists/new/tracks'], {'trackId': 's0'});
+      expect(find.textContaining('to Drive.'), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('other details, and gone after a question', (tester) async {
+      await start(tester, path: '/playlists/p1');
+      final options = find.bySemanticsLabel('Playlist options');
+      await tap(tester, options);
+      await tap(tester, 'Edit details');
+      await tester.enterText(find.byType(TextField).first, 'Night drive');
+      await tap(tester, find.byType(Switch));
+      await tap(tester, 'Save');
+      expect(backend.sent['/playlists/p1'], {
+        'title': 'Night drive',
+        'description': playlist('p1')['description'],
+        'isPublic': false,
+      });
+      await tap(tester, options);
+      await tap(tester, 'Delete');
+      expect(backend.calls, isNot(contains('DELETE /playlists/p1')));
+      await tap(tester, 'Delete Playlist');
+      expect(backend.calls, contains('DELETE /playlists/p1'));
+      expect(here(), '/library/playlists');
+      await finish(tester);
+    });
+
+    testWidgets("someone else's can be shared, but not changed", (tester) async {
+      backend.answers['/playlists/p2'] = playlist('p2', owner: 'someone');
+      await start(tester, path: '/playlists/p2');
+      expect(find.bySemanticsLabel('Playlist options'), findsNothing);
+      final phone = listenToPhone(tester);
+      await tap(tester, find.bySemanticsLabel('Share playlist'));
+      expect(phone.single.arguments, endsWith('\n$website/playlists/p2'));
+      await finish(tester);
+    });
+
+    testWidgets('a song goes at once, and an order that was refused goes back', (tester) async {
+      await start(tester, path: '/playlists/p1');
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
+      await pass(tester, 1);
+      backend.waiting['DELETE /playlists/p1/tracks/s0'] = Completer();
+      await tester.longPress(find.textContaining('Song 0 '));
+      await pass(tester, 1);
+      await tap(tester, 'Remove from playlist');
+      expect(listed(tester).first, 's1', reason: 'before the backend has answered');
+      backend.answers['/playlists/p1'] = {...playlist('p1'), 'tracks': songs.sublist(1)};
+      backend.waiting['DELETE /playlists/p1/tracks/s0']!.complete();
+      await pass(tester, 1);
+      expect(listed(tester).first, 's1');
+
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, 800));
+      await pass(tester, 1);
+      await tap(tester, find.bySemanticsLabel('Playlist options'));
+      await tap(tester, 'Reorder');
+      backend.answers['PUT /playlists/p1/tracks/order'] = const ApiError(500, 'no');
+      await tap(tester, find.bySemanticsLabel(RegExp('^Move Song 2 .* up')));
+      expect((backend.sent['/playlists/p1/tracks/order']!['trackIds'] as List).take(3), ['s2', 's1', 's3']);
+      expect(find.text("Couldn't save the new order."), findsOneWidget);
+      // Back leaves this mode, not the page.
+      await tester.binding.handlePopRoute();
+      await pass(tester, 1);
+      expect((here(), listed(tester).first), ('/playlists/p1', 's1'));
+      await finish(tester);
+    });
+
+    testWidgets('from a link to another app, which may not give every song', (tester) async {
+      backend.answers['POST /playlists/import/link'] = {
+        'playlist': playlist('p1'),
+        'total': 100,
+        'added': 99,
+        'mayHaveMore': true,
+        'unmatched': [
+          {'title': 'Lost', 'artist': 'Someone'},
+        ],
+      };
+      await start(tester, path: '/library/playlists');
+      await tap(tester, 'Import from a link');
+      await tester.enterText(find.byType(TextField), 'spotify');
+      await tap(tester, 'Import');
+      expect(find.textContaining('Paste a link to a playlist'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'https://open.spotify.com/playlist/abc');
+      await tap(tester, 'Import');
+      expect(find.textContaining('Imported 99 of 100 songs'), findsOneWidget);
+      expect(find.textContaining('the first 100 songs'), findsOneWidget);
+      expect(find.text('Lost · Someone'), findsOneWidget);
+      await tap(tester, 'Open playlist');
+      expect(here(), '/playlists/p1');
+      await finish(tester);
+    });
+  });
+
+  group('gestures:', () {
+    testWidgets('a song pulled to the right goes into the queue, but not from the edge: there Android goes back', (
+      tester,
+    ) async {
+      tall(tester);
+      tester.view.systemGestureInsets = const FakeViewPadding(left: 30, right: 30);
+      await start(tester, path: '/library/liked');
+      player.playFrom('Liked Songs', Track(songs.last), Track.list(songs));
+      await pass(tester, 1);
+      final row = tester.getRect(find.byType(SongRow).first);
+      for (final (from, way) in [
+        (Offset(20, row.center.dy), 300.0), // From the edge.
+        (row.center, 60.0), // Not far enough.
+        (row.center, -300.0), // The wrong way.
+      ]) {
+        await tester.dragFrom(from, Offset(way, 0));
+        await pass(tester, 1);
+        expect((player.queue.queued.length, player.current!.id), (0, 's19'));
+      }
+      await tester.dragFrom(row.center, const Offset(120, 0));
+      await pass(tester, 1);
+      expect(player.queue.queued.single.id, 's0');
+      await finish(tester);
+    });
+
+    testWidgets('the player: sideways for another song, up to open it, down to close it', (tester) async {
+      await start(tester, path: '/search');
+      player.playFrom('Album', Track(songs.first), Track.list(songs));
+      await pass(tester, 5);
+      final mini = find.bySemanticsLabel(RegExp('^Open player'));
+      await tester.drag(mini, const Offset(-200, 0));
+      await pass(tester, 5);
+      expect(player.current!.id, 's1');
+      // Back to the song before, however long this one has been playing.
+      await tester.drag(mini, const Offset(200, 0));
+      await pass(tester, 1);
+      expect(player.current!.id, 's0');
+      await tester.fling(mini, const Offset(0, -60), 1000);
+      await pass(tester, 1);
+      expect(here(), '/player');
+
+      final cover = find.byWidgetPredicate((widget) => widget is Cover && widget.size == 400);
+      await tester.drag(cover, const Offset(-200, 0));
+      await pass(tester, 1);
+      expect(player.current!.id, 's1');
+      await tester.fling(cover, const Offset(0, 200), 1000);
+      await pass(tester, 1);
+      expect(here(), '/search');
+      await finish(tester);
+    });
+
+    testWidgets('the queue: a song to the left is out, and the top pulled down closes it', (tester) async {
+      await start(tester, path: '/search');
+      player.playFrom('Album', Track(songs.first), Track.list(songs.take(6).toList()));
+      open('/queue');
+      await pass(tester, 1);
+      await tester.drag(find.textContaining('Song 2 '), const Offset(-150, 0));
+      await pass(tester, 1);
+      expect([for (final track in player.queue.upcoming) track.id], ['s1', 's3', 's4', 's5']);
+      await tester.fling(find.text('Queue'), const Offset(0, 200), 1000);
+      await pass(tester, 1);
+      expect(here(), '/search');
+      await finish(tester);
+    });
+  });
+
+  testWidgets('how you feel: a tap says it, another takes it back, and a failure changes nothing', (tester) async {
+    await start(tester);
+    bool chosen(String mood) => tester.widget<Choice>(find.widgetWithText(Choice, mood)).chosen;
+    backend.answers['/user/mood'] = {'mood': 'party'};
+    await tap(tester, 'Party');
+    expect(backend.sent['/user/mood'], {'mood': 'party'});
+    expect(chosen('Party'), true);
+    backend.answers['POST /user/mood'] = const ApiError(500, 'no');
+    await tap(tester, 'Focus');
+    expect(find.text("Couldn't save your mood. Try again."), findsOneWidget);
+    expect((chosen('Focus'), chosen('Party')), (false, true));
+    backend.answers['/user/mood'] = {'mood': null};
+    await tap(tester, 'Party');
+    expect(backend.calls, contains('DELETE /user/mood'));
+    expect(chosen('Party'), false);
+    await finish(tester);
+  });
+
+  testWidgets('languages are saved without losing what else you like, and every list is asked for again', (
+    tester,
+  ) async {
+    await start(tester, path: '/settings');
+    await tap(tester, find.bySemanticsLabel('Languages'));
+    await tap(tester, 'Telugu');
+    backend.calls.clear();
+    await tap(tester, 'Save');
+    expect(backend.sent['/user/preferences'], {
+      'favouriteLanguages': ['tamil', 'telugu'],
+      'favouriteAlbums': <Object>[],
+      'favouriteArtists': ['a1'],
+      'favouriteGenres': ['pop'],
+      'favouriteMoods': ['late night'],
+    });
+    expect(find.text('Now showing Tamil, Telugu only.'), findsOneWidget);
+    expect(backend.calls, ['/user/preferences', 'POST /user/preferences', '/user/preferences']);
+    await finish(tester);
+  });
+
+  testWidgets('settings: another name shows at once, and the sound quality is kept', (tester) async {
+    tall(tester);
+    await start(tester, path: '/settings');
+    await tap(tester, '160 kbps');
+    expect(player.quality, 160);
+    await tester.enterText(find.byType(TextField), ' New Name ');
+    await tap(tester, 'Save name');
+    expect(backend.sent['/user/profile'], {'displayName': 'New Name'});
+    expect((api.user!.displayName, api.user!.id, api.user!.email), ('New Name', 'u1', 'listener@example.com'));
+    await finish(tester);
+  });
+
+  testWidgets('a playlist from a sentence, also when you have left the page meanwhile', (tester) async {
+    const make = 'POST /ai/playlist/generate';
+    tall(tester);
+    await start(tester, path: '/ai/playlist');
+    backend.answers[make] = {'playlistId': null, 'message': 'That says nothing about music.'};
+    await tester.enterText(find.byType(TextField).first, 'qwerty');
+    await tap(tester, 'Generate Playlist');
+    expect(find.textContaining('That says nothing about music.'), findsOneWidget);
+
+    backend.answers[make] = {'playlistId': 'p1', 'title': 'Night Drive', 'trackCount': 20};
+    backend.waiting[make] = Completer();
+    await tap(tester, 'Chill Hindi songs for late-night drives');
+    await tap(tester, 'Generate Playlist');
+    expect(backend.sent['/ai/playlist/generate'], {'prompt': 'Chill Hindi songs for late-night drives'});
+    await tap(tester, 'Search');
+    backend.waiting[make]!.complete();
+    await pass(tester, 1);
+    expect(find.text('"Night Drive" is ready.'), findsOneWidget);
+    await tap(tester, 'Open');
+    expect(here(), '/playlists/p1');
+    await finish(tester);
+  });
+
+  testWidgets('your month in music, and the month before', (tester) async {
+    final now = DateTime.now(), before = DateTime(now.year, now.month - 1);
+    String name(DateTime month) => '${months[month.month - 1]} ${month.year}';
+    tall(tester);
+    await start(tester, path: '/library/stats');
+    for (final words in [name(now), '5,284', '1 skip']) {
+      expect(find.text(words), findsOneWidget);
+    }
+    backend.answers['/user/stats'] = {'plays': 0, 'skips': 0};
+    await tap(tester, find.bySemanticsLabel('Previous month'));
+    expect(backend.sent['/user/stats'], {
+      'month': '${before.year}-${'${before.month}'.padLeft(2, '0')}',
+      'tzOffset': '${now.timeZoneOffset.inMinutes}',
+    });
+    expect(find.text('Nothing played in ${name(before)}'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('lyrics follow the song, and a tap on a line goes there', (tester) async {
+    await start(tester, path: '/search');
+    player.playFrom('Album', Track(songs.first), Track.list(songs));
+    open('/player');
+    await pass(tester, 1);
+    await tap(tester, find.bySemanticsLabel('Show lyrics'));
+    String lit() => [
+      for (final line in tester.widgetList<Tap>(find.byType(Tap)))
+        if (line.selected ?? false)
+          if (line.child case Padding(child: Column(children: [Text(:final data?, style: _), ...]))) data,
+    ].join();
+    expect(lit(), 'Line 0 \u0bb5\u0bb0\u0bbf');
+    unawaited(player.seek(const Duration(seconds: 61)));
+    await pass(tester, 1);
+    expect(lit(), 'Line 6 \u0bb5\u0bb0\u0bbf');
+    await tap(tester, 'Line 7 \u0bb5\u0bb0\u0bbf');
+    expect(player.position.value.inSeconds, inInclusiveRange(70, 72));
+    await tap(tester, 'Meaning');
+    await pass(tester, 1); // The translation comes, and the line moves to the middle again.
+    expect(find.text('Row 7').hitTestable(), findsOneWidget);
+    await tap(tester, 'Latin script');
+    expect(lit(), 'Vari 7');
+
+    // Your own scrolling isn't undone right away.
+    await tester.drag(find.text('Vari 7'), const Offset(0, 400));
+    await pass(tester, 1);
+    unawaited(player.seek(const Duration(seconds: 81)));
+    await pass(tester, 1);
+    expect(find.text('Vari 8').hitTestable(), findsNothing);
+    // A tap on a line ends that.
+    await tap(tester, 'Vari 2');
+    unawaited(player.seek(const Duration(seconds: 91)));
+    await pass(tester, 1);
+    expect(find.text('Vari 9').hitTestable(), findsOneWidget);
+
+    await tap(tester, 'Original');
+    await tap(tester, find.bySemanticsLabel('Show artwork'));
+    await finish(tester);
+  });
+
+  test('Wrapped: who you are as a listener, by the rules of the website', () {
+    final year = catalogue['/user/wrapped']! as Json, me = persona(year);
+    expect(me.title, 'The Golden-Hour Listener');
+    expect(me.traits, [
+      ('Repeat lover', '3.2 plays per song'),
+      ('Tamil to the core', '98% of your songs'),
+      ('Anirudh Ravichander loyalist', '23% of your plays'),
+    ]);
+    final spread = persona({
+      ...year,
+      'plays': 40,
+      'uniqueTracks': 38,
+      'topArtists': [
+        {'name': 'A', 'plays': 3},
+      ],
+      'topLanguages': [
+        for (final name in ['tamil', 'hindi', 'english']) {'name': name, 'plays': 13},
+      ],
+      'timeOfDay': {'morning': 0, 'afternoon': 0, 'evening': 0, 'night': 40},
+    });
+    expect(
+      (spread.title, spread.traits.map((t) => t.$1).join(' ')),
+      ('The Night Owl', 'Explorer Multilingual Artist hopper'),
+    );
+    // A year with nothing but plays still has something to say.
+    expect(
+      slidesOf({'plays': 5, 'uniqueTracks': 5, 'uniqueArtists': 2, 'minutesListened': 20}, 2026).map((s) => s.eyebrow),
+      ['Your year in music', 'You listened for', 'You listened to', 'Your listening personality', 'Your 2026'],
+    );
+  });
+
+  test('Home knows the artists and albums you play most', () {
+    Track by(String id, List<String> artists, {String? album}) => Track({
+      'id': id,
+      'title': 'Song $id',
+      'artwork': '$id.jpg',
+      'artists': [
+        for (final name in artists) {'id': name, 'name': name},
+      ],
+      'album': {'id': album ?? ''},
+    });
+    final tracks = [
+      by('1', ['A'], album: 'x'),
+      by('2', ['B', 'C'], album: 'y'),
+      by('3', ['B', 'D']),
+      by('4', ['unknown-artist'], album: 'x'),
+    ];
+    final [first, second] = favourites(tracks);
+    expect((first.artist.name, first.songs, first.cover, second.artist.name), ('B', 2, '2.jpg', 'A'));
+    expect(first.others, {'C', 'D'});
+    expect(
+      [for (final album in albumsOf(tracks)) (album.id, album.title, album.artwork)],
+      [('x', 'Song 1', '1.jpg'), ('y', 'Song 2', '2.jpg')],
+    );
+  });
+
   testWidgets('of 500 songs only what shows is built', (tester) async {
     backend.answers['/music/liked'] = [for (var i = 0; i < 500; i++) song(i)];
     await start(tester, path: '/library/liked');
@@ -694,7 +1216,7 @@ void main() {
   testWidgets('a part that fails leaves the rest of Home', (tester) async {
     tester.view
       ..devicePixelRatio = 1
-      ..physicalSize = const Size(400, 3000);
+      ..physicalSize = const Size(400, 12000);
     addTearDown(tester.view.reset);
     backend.answers.remove('/music/top-hits');
     await start(tester);

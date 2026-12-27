@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The widget follows MusifyAudioService, which needs Android 9 -->
+    <bool name="has_widget">false</bool>
+</resources>

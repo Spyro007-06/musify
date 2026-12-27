@@ -52,6 +52,9 @@ class Engine {
   bool _claimed = false;
   Timer? _fade;
 
+  /// The bitrate to load songs in, as long as the connection keeps up with it.
+  int quality = _bitrates.first;
+
   // A weak connection: after two stalls the song goes on in a smaller file. Three smooth songs undo one step.
   int _step = 0, _stalls = 0, _smooth = 0;
   bool _troubled = false;
@@ -94,6 +97,9 @@ class Engine {
     await session.setActive(false);
     return _claimed = await session.setActive(true);
   }
+
+  /// The next song has to be loaded again, because [quality] changed.
+  void dropNext() => _next = null;
 
   /// Gets the next song ready. False when that fails, or when both players are still busy blending.
   Future<bool> prepare(Uri url) async {
@@ -158,8 +164,11 @@ class Engine {
     }
   }
 
+  /// The size that songs load in now, counted from the best.
+  int get _size => max(_step, _bitrates.indexOf(quality));
+
   Future<void> _set(AudioPlayer player, Uri url, Duration at) =>
-      player.setAudioSource(AudioSource.uri(_step == 0 ? url : atBitrate(url, _bitrates[_step])), initialPosition: at);
+      player.setAudioSource(AudioSource.uri(_size == 0 ? url : atBitrate(url, _bitrates[_size])), initialPosition: at);
 
   void _onState(AudioPlayer player, ProcessingState state) {
     if (player != _now) {
@@ -195,8 +204,8 @@ class Engine {
   /// Goes on from the same spot in a smaller file.
   Future<void> _smaller() async {
     _stalls = 0;
-    if (_step == _bitrates.length - 1 || _url!.isScheme('file')) return;
-    _step++;
+    if (_size == _bitrates.length - 1 || _url!.isScheme('file')) return;
+    _step = _size + 1;
     final player = _now;
     _ok = false;
     try {

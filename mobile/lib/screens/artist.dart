@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../app.dart';
 import '../models.dart';
+import '../phone.dart';
 import '../theme.dart';
 import '../widgets/basics.dart';
 import '../widgets/head.dart';
@@ -214,6 +215,15 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
           fill: const Color(0x14ffffff),
           onTap: () => _about(artist),
         ),
+        IconTap(
+          LucideIcons.share2,
+          label: 'Share artist',
+          area: 48,
+          color: Colors.white,
+          fill: const Color(0x14ffffff),
+          // The website's page has the same path as the backend's.
+          onTap: () => shareLink('Listen to ${artist.name} on MUSIFY', '$website$_path'),
+        ),
       ],
     );
   }
@@ -247,7 +257,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen> {
             spacing: 12,
             children: [
               for (final (label, value) in [
-                ('Followers', '${artist.followers}'.replaceAllMapped(RegExp(r'\B(?=(\d{3})+$)'), (_) => ',')),
+                ('Followers', withCommas(artist.followers)),
                 ('Primary Genre', artist.genres.firstOrNull ?? 'Music'),
               ])
                 Expanded(

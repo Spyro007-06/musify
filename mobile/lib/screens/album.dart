@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart';
 import '../app.dart';
 import '../models.dart';
+import '../phone.dart';
 import '../theme.dart';
 import '../widgets/basics.dart';
 import '../widgets/head.dart';
@@ -155,6 +157,14 @@ class AlbumScreen extends ConsumerWidget {
             buzz: true,
             onTap: () => player.playFrom(album.title, tracks[Random().nextInt(tracks.length)], tracks),
           ),
+        IconTap(
+          LucideIcons.share2,
+          label: 'Share album',
+          area: 48,
+          color: Colors.white,
+          fill: const Color(0x14ffffff),
+          onTap: () => shareLink('Listen to "${album.title}" on MUSIFY', '$website/albums/${Uri.encodeComponent(id)}'),
+        ),
       ],
     );
   }

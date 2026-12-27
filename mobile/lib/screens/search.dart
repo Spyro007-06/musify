@@ -325,24 +325,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       spacing: 8,
       children: [
         for (final filter in filters)
-          Tap(
-            label: filter,
-            selected: filter == chosen,
-            onTap: () => setState(() => _filter = filter),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 40),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: filter == chosen ? brand500 : const Color(0x12ffffff),
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Text(
-                filter,
-                style: text(14, weight: FontWeight.w600, color: filter == chosen ? Colors.black : Colors.white),
-              ),
-            ),
-          ),
+          Choice(filter, chosen: filter == chosen, onTap: () => setState(() => _filter = filter)),
       ],
     ),
   );

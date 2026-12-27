@@ -9,13 +9,44 @@ typedef Json = Map<String, dynamic>;
 ///     dart run test/fake_backend.dart
 ///     flutter run --dart-define=API=http://10.0.2.2:8787/api
 ///
-/// Accounts, likes, playlists and history live in its memory. Search, albums and artists come from the real site.
+/// Accounts, likes, playlists and history live in its memory, and what an AI would say is made up. Search, albums,
+/// artists and lyrics come from the real site.
 Future<void> main() async {
   final backend = FakeBackend(live: 'https://musify-adv.vercel.app');
   await backend.start(8787);
   stdout.writeln('Fake backend on http://127.0.0.1:8787/api. Log in as "listener" with "${FakeBackend.password}".');
   // Settings for a test run: POST /fake?down=3, ?expired=1, ?refused=1, ?broken=5, ?portal=1, ?newest=9.0.0
 }
+
+/// A listener's month, as in the self-check of frontend/lib/wrapped/persona.ts.
+const numbers = {
+  'minutesListened': 5284,
+  'plays': 1774,
+  'skips': 1,
+  'uniqueTracks': 558,
+  'uniqueArtists': 426,
+  'topArtists': [
+    {'id': 'a1', 'name': 'Anirudh Ravichander', 'plays': 407},
+    {'id': 'a2', 'name': 'Ananthakrrishnan and the Orchestra', 'plays': 31},
+  ],
+  'topLanguages': [
+    {'name': 'tamil', 'plays': 1732},
+    {'name': 'english', 'plays': 21},
+  ],
+};
+
+/// And a year.
+final year = {
+  ...numbers,
+  'firstListen': '${DateTime.now().year}-03-09',
+  'newArtists': null,
+  'months': [
+    for (var i = 1; i <= 12; i++) {'month': '2026-${'$i'.padLeft(2, '0')}', 'minutes': i * 1000, 'plays': i * 10},
+  ],
+  'peakMonth': '2026-12',
+  'longestStreak': {'days': 12, 'start': '2026-06-03', 'end': '2026-06-14'},
+  'timeOfDay': {'morning': 407, 'afternoon': 525, 'evening': 608, 'night': 234},
+};
 
 class FakeBackend {
   FakeBackend({this.live});
@@ -77,6 +108,12 @@ class FakeBackend {
   final reports = <Json>[];
   final playlists = <Json>[];
   final following = <String>{};
+  final _me = <String, Object?>{...user};
+  Object? _mood;
+  Json _taste = {
+    'favouriteLanguages': ['tamil'],
+    'favouriteArtists': ['Anirudh Ravichander'],
+  };
 
   HttpServer? _server;
   int get port => _server!.port;
@@ -171,7 +208,7 @@ class FakeBackend {
         'set-cookie',
         'refreshToken=refresh-$n; Max-Age=604800; Path=/; HttpOnly; Secure; SameSite=Strict',
       );
-      return {'user': user, 'accessToken': 'access-$n', 'expiresIn': lasts};
+      return {'user': _me, 'accessToken': 'access-$n', 'expiresIn': lasts};
     }
 
     final json = body.isEmpty ? <String, dynamic>{} : jsonDecode(body) as Json;
@@ -221,11 +258,23 @@ class FakeBackend {
     }
     final private =
         path.startsWith('/user/') ||
-        const ['/auth/me', '/auth/logout', '/music/liked', '/music/recently-played', '/playlists'].contains(path) ||
+        path.startsWith('/ai/') ||
+        path.startsWith('/recommendations/') ||
+        path.endsWith('/translation') ||
+        const [
+          '/auth/me',
+          '/auth/logout',
+          '/music/liked',
+          '/music/recently-played',
+          '/music/recommended',
+          '/playlists',
+        ].contains(path) ||
         song?[2] == 'like' ||
         path.endsWith('/follow') ||
+        path.startsWith('/playlists') && request.method != 'GET' ||
         playlists.any((p) => path == '/playlists/${p['id']}');
-    if (!private) return _fromLive(request, response, no);
+    // The real site knows best what it tells a guest.
+    if (!private || !loggedIn && live != null && request.method == 'GET') return _fromLive(request, response, no);
     if (!loggedIn) return no(401, 'Please log in.');
 
     if (song != null) {
@@ -233,9 +282,73 @@ class FakeBackend {
       if (request.method == 'POST') liked.insert(0, {...await _track(song[1]!), 'isLiked': true});
       return ok(null);
     }
+    if (path.endsWith('/translation')) {
+      return ok({
+        'lines': [
+          for (var i = 0; i < 200; i++) {'latin': 'Line $i in Latin letters', 'meaning': 'What line $i means'},
+        ],
+      });
+    }
+    // Something to recommend: songs that went through here.
+    final some = [..._tracks.values.take(20)];
+    Json make(String title, List<Json> tracks, [Json more = const {}]) {
+      final list = <String, Object?>{'id': 'p${++_made}', 'title': title, 'owner': user['username'], 'tracks': tracks};
+      playlists.insert(0, list..addAll(more));
+      return list;
+    }
+
     switch (call) {
       case 'GET /auth/me':
-        return ok(user);
+        return ok(_me);
+      case 'PUT /user/profile':
+        return ok(_me..addAll(json));
+      case 'GET /user/mood' || 'POST /user/mood' || 'DELETE /user/mood':
+        if (request.method != 'GET') _mood = json['mood'];
+        return ok({'mood': _mood});
+      case 'GET /user/preferences' || 'POST /user/preferences':
+        if (request.method == 'POST') _taste = json;
+        return ok(_taste);
+      case 'GET /user/stats' || 'GET /user/wrapped':
+        final month = request.uri.queryParameters['month'];
+        if (month != null && month != DateTime.now().toIso8601String().substring(0, 7)) {
+          return ok({'plays': 0, 'skips': 0});
+        }
+        return ok({
+          ...year,
+          'topTracks': [
+            for (final (i, t) in some.take(5).indexed) {'track': t, 'plays': 40 - i * 7},
+          ],
+        });
+      case 'GET /music/recommended':
+        return ok({'basis': 'history', 'tracks': some});
+      case 'GET /recommendations/discover' || 'GET /recommendations/songs':
+        return ok(some.reversed.toList());
+      case 'GET /recommendations/albums' || 'GET /recommendations/artists':
+        return ok(<Object>[]);
+      case 'GET /ai/recommendations':
+        return ok([
+          for (final t in some) {'trackId': t['id'], 'score': .87, 'reason': 'You play a lot of film music'},
+        ]);
+      case 'POST /ai/playlist/generate':
+        final prompt = '${json['prompt']}';
+        await Future<void>.delayed(const Duration(seconds: 4));
+        if (!prompt.contains(' ')) return ok({'playlistId': null, 'message': 'That says nothing about music.'});
+        final list = make('${json['playlistName'] ?? 'Made from: $prompt'}', some);
+        return ok({'playlistId': list['id'], 'title': list['title'], 'trackCount': some.length});
+      case 'POST /playlists':
+        return ok(make('${json['title']}', [], json));
+      case 'POST /playlists/import/link':
+        final into = playlists.where((p) => p['id'] == json['playlistId']).firstOrNull ?? make('Imported', []);
+        (into['tracks']! as List).addAll(some.take(9));
+        return ok({
+          'playlist': into,
+          'total': 10,
+          'added': 9,
+          'mayHaveMore': true,
+          'unmatched': [
+            {'title': 'A song nobody has', 'artist': 'Someone'},
+          ],
+        });
       case 'POST /auth/logout':
         access.remove(token);
         return ok(null);
@@ -250,7 +363,22 @@ class FakeBackend {
           for (final p in playlists) {...p}..remove('tracks'),
         ]);
     }
-    if (request.method == 'GET') return ok(playlists.firstWhere((p) => path == '/playlists/${p['id']}'));
+    if (RegExp(r'^/playlists/([^/]+)(/tracks(?:/(.+))?)?$').firstMatch(path) case final of?) {
+      final list = playlists.firstWhere((p) => p['id'] == of[1]), tracks = list['tracks'] as List<Json>;
+      switch ((request.method, of[2], of[3])) {
+        case ('PUT', null, _):
+          list.addAll(json);
+        case ('DELETE', null, _):
+          playlists.remove(list);
+        case ('POST', _, _):
+          tracks.add(await _track('${json['trackId']}'));
+        case ('PUT', _, 'order'):
+          list['tracks'] = [for (final id in json['trackIds'] as List) tracks.firstWhere((t) => t['id'] == id)];
+        case ('DELETE', _, final id):
+          tracks.removeWhere((t) => t['id'] == id);
+      }
+      return ok(list);
+    }
     if (path.endsWith('/follow')) return ok(null);
     reports.add({'path': path, ...json});
     return ok(null);

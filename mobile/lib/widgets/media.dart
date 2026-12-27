@@ -9,6 +9,8 @@ import '../app.dart';
 import '../models.dart';
 import '../theme.dart';
 import 'basics.dart';
+import 'playlists.dart';
+import 'swipe.dart';
 
 /// Taps on the song that plays pause it, on any other they start it.
 void playOrPause(Track track, void Function(Track track) start) {
@@ -18,7 +20,7 @@ void playOrPause(Track track, void Function(Track track) start) {
 
 /// One song in a list.
 class SongRow extends StatelessWidget {
-  const SongRow(this.track, {super.key, this.index, required this.onPlay});
+  const SongRow(this.track, {super.key, this.index, required this.onPlay, this.onRemove});
 
   final Track track;
 
@@ -26,55 +28,70 @@ class SongRow extends StatelessWidget {
   final int? index;
   final void Function(Track track) onPlay;
 
+  /// Takes the song out of a playlist of yours.
+  final void Function(Track track)? onRemove;
+
+  void _menu(BuildContext context) =>
+      showSongMenu(context, track, onRemove: onRemove == null ? null : () => onRemove!(track));
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: player,
     builder: (context, _) {
       final current = player.current?.id == track.id, playing = current && player.playing;
-      return Container(
-        decoration: BoxDecoration(
-          color: current ? const Color(0x14ffffff) : null,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: current ? brand500.withValues(alpha: .2) : Colors.transparent),
+      return Swipe(
+        onRight: () => addToQueue(track),
+        behind: Container(
+          padding: const EdgeInsets.only(left: 24),
+          alignment: Alignment.centerLeft,
+          decoration: BoxDecoration(color: brand500, borderRadius: BorderRadius.circular(12)),
+          child: const Icon(LucideIcons.listEnd, size: 22, color: Colors.black),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: Tap(
-                label: '${playing ? 'Pause' : 'Play'} ${track.title}, ${track.artistNames}',
-                selected: current,
-                onTap: () => playOrPause(track, onPlay),
-                onLongPress: () => showSongMenu(context, track),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                  child: Row(
-                    children: [
-                      if (index != null)
-                        Container(
-                          constraints: const BoxConstraints(minWidth: 20),
-                          margin: const EdgeInsets.only(right: 12),
-                          alignment: Alignment.center,
-                          child: playing
-                              ? const Icon(LucideIcons.volume2, size: 16, color: brand400)
-                              : Text('${index! + 1}', style: text(12, color: neutral400)),
-                        ),
-                      Cover(track.artwork, size: 40),
-                      const SizedBox(width: 12),
-                      Expanded(child: SongTitle(track, current: current)),
-                    ],
+        child: Container(
+          decoration: BoxDecoration(
+            color: current ? const Color(0x14ffffff) : null,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: current ? brand500.withValues(alpha: .2) : Colors.transparent),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Tap(
+                  label: '${playing ? 'Pause' : 'Play'} ${track.title}, ${track.artistNames}',
+                  selected: current,
+                  onTap: () => playOrPause(track, onPlay),
+                  onLongPress: () => _menu(context),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                    child: Row(
+                      children: [
+                        if (index != null)
+                          Container(
+                            constraints: const BoxConstraints(minWidth: 20),
+                            margin: const EdgeInsets.only(right: 12),
+                            alignment: Alignment.center,
+                            child: playing
+                                ? const Icon(LucideIcons.volume2, size: 16, color: brand400)
+                                : Text('${index! + 1}', style: text(12, color: neutral400)),
+                          ),
+                        Cover(track.artwork, size: 40),
+                        const SizedBox(width: 12),
+                        Expanded(child: SongTitle(track, current: current)),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-            IconTap(
-              LucideIcons.ellipsisVertical,
-              label: 'More options for ${track.title}',
-              size: 16,
-              area: 40,
-              onTap: () => showSongMenu(context, track),
-            ),
-            Heart(track, size: 18, area: 40),
-          ],
+              IconTap(
+                LucideIcons.ellipsisVertical,
+                label: 'More options for ${track.title}',
+                size: 16,
+                area: 40,
+                onTap: () => _menu(context),
+              ),
+              Heart(track, size: 18, area: 40),
+            ],
+          ),
         ),
       );
     },
@@ -167,7 +184,7 @@ class DownloadIcon extends StatelessWidget {
   );
 }
 
-void showSongMenu(BuildContext context, Track track) => showSheet<void>(context, [
+void showSongMenu(BuildContext context, Track track, {VoidCallback? onRemove}) => showSheet<void>(context, [
   Padding(
     padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
     child: Row(
@@ -180,34 +197,24 @@ void showSongMenu(BuildContext context, Track track) => showSheet<void>(context,
   ),
   const Divider(height: 1, color: neutral800),
   SheetRow(const Icon(LucideIcons.listEnd, size: 20, color: neutral400), 'Add to queue', () => addToQueue(track)),
+  SheetRow(
+    const Icon(LucideIcons.listPlus, size: 20, color: neutral400),
+    'Add to playlist',
+    () => addToPlaylist(context, track),
+  ),
   SheetRow(DownloadIcon(track), 'Download', () => showDownloadChoice(context, track)),
+  if (onRemove != null)
+    SheetRow(
+      const Icon(LucideIcons.trash2, size: 20, color: danger400),
+      'Remove from playlist',
+      onRemove,
+      color: danger400,
+    ),
 ]);
 
 /// Where to save a song. Every Download button asks this.
 void showDownloadChoice(BuildContext context, Track track) => showSheet<void>(context, [
-  Padding(
-    padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
-    child: Row(
-      children: [
-        const Icon(LucideIcons.download, size: 22, color: brand400),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Download', style: display(18)),
-              Text(
-                track.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: text(12, color: neutral400),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  ),
+  SheetHead(LucideIcons.download, 'Download', track.title),
   if (downloads.has(track.id))
     SheetRow(
       const Icon(LucideIcons.trash2, size: 20, color: brand400),
@@ -231,6 +238,41 @@ void showDownloadChoice(BuildContext context, Track track) => showSheet<void>(co
     detail: "Downloads the song file (.m4a) into your phone's Downloads folder, to keep or share.",
   ),
 ]);
+
+/// What a sheet is about.
+class SheetHead extends StatelessWidget {
+  const SheetHead(this.icon, this.title, this.line, {super.key, this.color = brand400});
+  final IconData icon;
+  final String title;
+  final String? line;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+    child: Row(
+      children: [
+        Icon(icon, size: 22, color: color),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(header: true, child: Text(title, style: display(18))),
+              if (line != null)
+                Text(
+                  line!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: text(12, color: neutral400),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
 
 /// A choice in a sheet. It closes the sheet, then does its thing.
 class SheetRow extends StatelessWidget {
@@ -282,6 +324,7 @@ class MediaCard extends StatelessWidget {
     required this.subtitle,
     required this.image,
     required this.onTap,
+    this.onLongPress,
     this.icon = LucideIcons.music2,
     this.round = false,
     this.current = false,
@@ -318,12 +361,13 @@ class MediaCard extends StatelessWidget {
         image: playlist.cover,
         icon: LucideIcons.listMusic,
         corners: corners,
-        onTap: onTap ?? () => open('/playlists/${Uri.encodeComponent(playlist.id)}'),
+        onTap: onTap ?? () => open(playlistPath(playlist.id)),
       );
 
   final String title, subtitle;
   final String? image, label;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
   final IconData icon;
   final bool round, current;
 
@@ -336,6 +380,7 @@ class MediaCard extends StatelessWidget {
       Tap(
         label: label ?? '$title, $subtitle',
         onTap: onTap,
+        onLongPress: onLongPress,
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -398,6 +443,7 @@ class SongCard extends StatelessWidget {
         current: current,
         label: '${playing ? 'Pause' : 'Play'} ${track.title}, ${track.artistNames}',
         onTap: () => playOrPause(track, onPlay),
+        onLongPress: () => showSongMenu(context, track),
         corners: [
           Align(
             alignment: Alignment.topRight,
@@ -514,6 +560,31 @@ class Shelf extends StatelessWidget {
       spacing: 16,
       children: [for (final child in children) SizedBox(width: 150, child: child)],
     ),
+  );
+}
+
+/// Two next to each other, each row as high as its content needs.
+class Pairs extends StatelessWidget {
+  const Pairs(this.children, {super.key, this.gap = 8});
+  final List<Widget> children;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    spacing: gap,
+    children: [
+      for (var i = 0; i < children.length; i += 2)
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: gap,
+            children: [
+              Expanded(child: children[i]),
+              Expanded(child: i + 1 < children.length ? children[i + 1] : const SizedBox()),
+            ],
+          ),
+        ),
+    ],
   );
 }
 
@@ -636,11 +707,16 @@ Widget box(Widget child, {double top = 0}) => SliverToBoxAdapter(
 );
 
 /// Songs, built as they scroll into view. A sliver.
-Widget songList(List<Track> tracks, void Function(Track track) onPlay, {bool numbered = true}) => SliverList.builder(
+Widget songList(
+  List<Track> tracks,
+  void Function(Track track) onPlay, {
+  bool numbered = true,
+  void Function(Track track)? onRemove,
+}) => SliverList.builder(
   itemCount: tracks.length,
   itemBuilder: (_, i) => Padding(
     padding: const EdgeInsets.only(bottom: 4),
-    child: SongRow(tracks[i], index: numbered ? i : null, onPlay: onPlay),
+    child: SongRow(tracks[i], index: numbered ? i : null, onPlay: onPlay, onRemove: onRemove),
   ),
 );
 
@@ -652,6 +728,7 @@ class PageTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
+    spacing: 16,
     children: [
       Expanded(
         child: Column(
@@ -723,10 +800,17 @@ class Section extends StatelessWidget {
         ],
       ),
       const SizedBox(height: 16),
-      child,
+      // A shelf stays where you swiped it to while the page scrolls away and back.
+      KeyedSubtree(key: PageStorageKey(title), child: child),
     ],
   );
 }
+
+/// Parts of a page that ask the backend for something only when they come near. A sliver.
+Widget sections(List<Widget> parts) => SliverList.builder(
+  itemCount: parts.length,
+  itemBuilder: (_, i) => Padding(padding: const EdgeInsets.only(top: 36), child: parts[i]),
+);
 
 /// A part of a page that shows the answer to one request. If it fails, the rest of the page doesn't.
 class Fetch extends ConsumerWidget {

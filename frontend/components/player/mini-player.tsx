@@ -10,6 +10,7 @@ import { Track } from '@/types/track';
 import { PlayerControls } from './player-controls';
 import { PlayerProgress } from './player-progress';
 import { PlayerVolume } from './player-volume';
+import { PlayerWindow } from './player-window';
 import { useLikeTrack } from '@/hooks/use-music';
 import { DownloadIcon, useDownloadTrack, useIsDownloaded } from '@/hooks/use-download-track';
 import { toast } from '@/stores/toast-store';
@@ -242,7 +243,7 @@ export function MiniPlayer() {
           <PlayerProgress className="max-w-md" />
         </div>
 
-        {/* Right column: Queue Toggle, Volume Slider, Expand Button */}
+        {/* Right column: Queue Toggle, Volume Slider, Small Window, Expand Button */}
         <div className="flex shrink-0 items-center justify-end gap-2 lg:min-w-[300px]">
           {/* Lyrics: opens the full player on its lyrics view */}
           <button
@@ -292,6 +293,8 @@ export function MiniPlayer() {
 
           {/* Volume Control */}
           <PlayerVolume sliderWidth="hidden lg:flex w-24" />
+
+          <PlayerWindow />
 
           {/* Expand Fullscreen Button */}
           <button
