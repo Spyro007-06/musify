@@ -68,7 +68,7 @@ Playlist (catalog-sourced, e.g. mood results) {
 | GET | `/auth/csrf` | none | global |
 
 - **POST /auth/signup** — body: `{ email: string, username: string, password: string, displayName?: string, role?: 'USER'|'ARTIST' }` → `201`, `data`: created user profile + session tokens.
-- **POST /auth/login** — body: `{ email? or username?: string, password: string }` (one of email/username required) → `200`, `data`: user profile + session tokens.
+- **POST /auth/login** — body: `{ email? or username?: string, password: string }` (one of email/username required; a username is also found when only the case of its first letter differs) → `200`, `data`: user profile + session tokens.
 - **POST /auth/forgot-password** — body: `{ email: string }` → `200`, no `data`, also when the email has no account. Emails a 6-digit code that works once, for 5 minutes. `429` within a minute of the last code, `503` when no email can be sent (see RUNBOOK.md, "Password reset emails").
 - **POST /auth/verify-reset-code** — body: `{ email: string, code: string }` → `200`, `data`: `{ resetToken: string }`. Uses up the code. `400` for a wrong or expired one.
 - **POST /auth/new-password** — body: `{ resetToken: string, password: string }` → `200`, `data`: as for login. Sets the new password and ends every other login (an access token that is already out works until it expires, within the hour). The token works once, for 10 minutes after the code was checked, then `400`.
