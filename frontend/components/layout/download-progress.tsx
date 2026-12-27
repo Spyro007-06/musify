@@ -14,7 +14,7 @@ export function DownloadProgress() {
     <div
       role="status"
       aria-live="polite"
-      className="sticky top-0 z-30 mb-4 rounded-2xl border border-white/10 bg-neutral-900/95 p-3 shadow-xl backdrop-blur"
+      className="mx-4 mt-4 rounded-2xl border border-white/10 bg-neutral-900/95 p-3 shadow-xl backdrop-blur"
     >
       <div className="flex items-center gap-2 text-xs">
         <Icon className="h-4 w-4 shrink-0 text-brand-400" />

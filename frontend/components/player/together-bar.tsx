@@ -27,7 +27,7 @@ export function TogetherBar() {
   return (
     <div
       role="status"
-      className="sticky top-0 z-20 -mx-4 -mt-4 mb-4 flex items-center gap-3 border-b border-brand-500/20 bg-brand-950/90 px-4 py-2 backdrop-blur md:-mx-6 md:-mt-6"
+      className="flex items-center gap-3 border-b border-brand-500/20 bg-brand-950/90 px-4 py-2 backdrop-blur"
     >
       <Users className="h-4 w-4 shrink-0 text-brand-400" />
       <p className="min-w-0 flex-1 truncate text-sm text-white">{text}</p>

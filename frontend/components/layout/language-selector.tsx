@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { Languages, Check } from 'lucide-react';
+import { useOutsidePress } from '@/hooks/use-outside-press';
 import { useUserPreferences, useUpdatePreferences } from '@/hooks/use-user';
 import { LANGUAGE_OPTIONS } from '@/lib/constants/languages';
 import { toast } from '@/stores/toast-store';
@@ -21,7 +22,7 @@ interface LanguageSelectorProps {
  */
 export function LanguageSelector({ className }: LanguageSelectorProps) {
   const [isOpen, setIsOpen] = React.useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
+  const menuRef = useOutsidePress<HTMLDivElement>(isOpen, () => setIsOpen(false));
   const buttonId = React.useId();
   const { data: preferences } = useUserPreferences();
   const updateMutation = useUpdatePreferences();
@@ -32,16 +33,6 @@ export function LanguageSelector({ className }: LanguageSelectorProps) {
   // so compare loosely but keep this list's canonical casing when writing.
   const selectedLower = selected.map((l) => l.toLowerCase());
   const isSelected = (lang: string) => selectedLower.includes(lang.toLowerCase());
-
-  React.useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    if (isOpen) document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isOpen]);
 
   React.useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -108,7 +99,7 @@ export function LanguageSelector({ className }: LanguageSelectorProps) {
             <p className="text-[11px] text-neutral-400">Applies across the whole app</p>
           </div>
 
-          <div className="max-h-72 overflow-y-auto">
+          <div className="max-h-[min(18rem,calc(100dvh-12rem))] overflow-y-auto overscroll-contain">
             {LANGUAGE_OPTIONS.map((lang) => {
               const isChecked = isSelected(lang);
               return (

@@ -3,6 +3,8 @@
 import * as React from 'react';
 import { usePlayerStore } from '@/stores/player-store';
 import { formatDuration } from '@/lib/utils/format-duration';
+import { noGlide } from '@/lib/utils/no-glide';
+import { pointerFraction } from '@/lib/utils/pointer-fraction';
 import { cn } from '@/lib/utils/cn';
 
 export interface PlayerProgressProps {
@@ -22,32 +24,17 @@ export function PlayerProgress({ className, showTimes = true }: PlayerProgressPr
   const displayTime = isDragging ? dragValue : currentTime;
   const progressPercent = duration > 0 ? Math.min(100, Math.max(0, (displayTime / duration) * 100)) : 0;
 
-  const handleSliderChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setDragValue(Number(e.target.value));
-  };
-
-  const handleMouseDown = () => {
+  const handlePointerDown = (e: React.PointerEvent) => {
+    if (e.button !== 0 || duration === 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
     setIsDragging(true);
-    setDragValue(currentTime);
+    setDragValue(pointerFraction(e) * duration);
   };
 
-  const handleMouseUp = () => {
-    if (isDragging) {
-      seek(dragValue);
-      setIsDragging(false);
-    }
-  };
-
-  const handleTouchStart = () => {
-    setIsDragging(true);
-    setDragValue(currentTime);
-  };
-
-  const handleTouchEnd = () => {
-    if (isDragging) {
-      seek(dragValue);
-      setIsDragging(false);
-    }
+  const handlePointerUp = (e: React.PointerEvent) => {
+    if (!isDragging) return;
+    seek(pointerFraction(e) * duration);
+    setIsDragging(false);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -69,7 +56,14 @@ export function PlayerProgress({ className, showTimes = true }: PlayerProgressPr
       )}
 
       {/* Seekable Track Bar (taller touch area on phones; the bar itself stays thin) */}
-      <div className="relative flex-1 flex items-center group py-4 md:py-1">
+      <div
+        ref={noGlide}
+        onPointerDown={handlePointerDown}
+        onPointerMove={(e) => isDragging && setDragValue(pointerFraction(e) * duration)}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={() => setIsDragging(false)}
+        className={cn('relative flex-1 flex touch-none items-center group py-4 md:py-1 md:[@media(pointer:coarse)]:py-3', duration > 0 && 'cursor-pointer')}
+      >
         {/* Background track */}
         <div className="h-1 w-full rounded-full bg-neutral-800 group-hover:h-1.5 transition-all overflow-hidden relative">
           <div
@@ -78,26 +72,21 @@ export function PlayerProgress({ className, showTimes = true }: PlayerProgressPr
           />
         </div>
 
-        {/* Real HTML Range Input for accessibility & pointer gestures */}
+        {/* For keyboards and screen readers. No `step`: VoiceOver would move by that instead of by 5%. */}
         <input
           type="range"
           min={0}
           max={duration > 0 ? duration : 100}
-          step={0.1}
           value={displayTime}
           disabled={duration === 0}
-          onChange={handleSliderChange}
-          onMouseDown={handleMouseDown}
-          onMouseUp={handleMouseUp}
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
+          onChange={(e) => seek(Number(e.target.value))}
           onKeyDown={handleKeyDown}
           aria-label="Track playback progress"
           aria-valuemin={0}
           aria-valuemax={Math.round(duration)}
           aria-valuenow={Math.round(displayTime)}
           aria-valuetext={`${formatDuration(displayTime)} of ${formatDuration(duration)}`}
-          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
+          className="pointer-events-none absolute inset-0 w-full h-full opacity-0"
         />
 
         {/* Thumb indicator on hover */}

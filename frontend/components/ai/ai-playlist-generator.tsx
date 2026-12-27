@@ -110,7 +110,7 @@ export function AiPlaylistGenerator({ className }: { className?: string }) {
               key={example}
               type="button"
               onClick={() => handleApplyExample(example)}
-              className="rounded-full bg-neutral-800/80 px-3.5 py-1.5 text-xs text-neutral-300 border border-white/5 hover:border-accent-500/30 hover:bg-neutral-750 hover:text-white transition-all text-left"
+              className="rounded-full bg-neutral-800/80 px-3.5 py-2 text-xs text-neutral-300 border border-white/5 hover:border-accent-500/30 hover:bg-neutral-750 hover:text-white transition-all text-left"
             >
               {example}
             </button>

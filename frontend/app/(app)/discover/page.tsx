@@ -114,7 +114,7 @@ export default function DiscoverPage() {
             skeletonType="row"
             skeletonCount={6}
           >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5">
               {recommendedSongs?.slice(0, 10).map((track, i) => (
                 <TrackRow
                   key={`rec-song-${track.id}-${i}`}
@@ -181,7 +181,7 @@ export default function DiscoverPage() {
                   title={section.title}
                   subtitle={section.subtitle}
                 >
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5">
                     {tracks.slice(0, 10).map((track, i) => (
                       <TrackRow
                         key={`dash-track-${track.id}-${i}`}

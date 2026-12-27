@@ -137,16 +137,9 @@ export function LyricsPanel({ className }: { className?: string }) {
   }
 
   return (
-    <div
-      ref={containerRef}
-      role="region"
-      aria-label="Lyrics"
-      onWheel={markManualScroll}
-      onTouchMove={markManualScroll}
-      className={cn('relative overflow-y-auto overscroll-contain', className)}
-    >
+    <div role="region" aria-label="Lyrics" className={cn('flex flex-col', className)}>
       {lines.length > 0 && (
-        <div className="sticky top-0 z-10 mb-3 space-y-1.5 bg-gradient-to-b from-black/80 to-transparent pb-2">
+        <div className="shrink-0 space-y-1.5 px-1">
           <div role="tablist" aria-label="Lyrics language" className="flex gap-1">
             {modes.map((m) => (
               <button
@@ -156,7 +149,7 @@ export function LyricsPanel({ className }: { className?: string }) {
                 aria-selected={shown === m}
                 onClick={() => setMode(m)}
                 className={cn(
-                  'rounded-full px-3 py-1 text-xs font-semibold transition-colors',
+                  'rounded-full px-4 py-2 text-xs font-semibold transition-colors',
                   shown === m ? 'bg-white text-black' : 'bg-white/10 text-white/80 hover:bg-white/20'
                 )}
               >
@@ -186,7 +179,14 @@ export function LyricsPanel({ className }: { className?: string }) {
           )}
         </div>
       )}
-      {body}
+      <div
+        ref={containerRef}
+        onWheel={markManualScroll}
+        onTouchMove={markManualScroll}
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 py-10 [mask-image:linear-gradient(transparent,black_12%,black_88%,transparent)]"
+      >
+        {body}
+      </div>
     </div>
   );
 }

@@ -209,7 +209,7 @@ function ForgotPasswordForm() {
         </button>
       </form>
 
-      <p className="mt-6 text-center text-xs">
+      <p className="mt-4 text-center text-xs">
         <button
           type="button"
           onClick={() => {
@@ -217,14 +217,14 @@ function ForgotPasswordForm() {
             else if (emailField.current?.reportValidity()) enterCode();
           }}
           disabled={isLoading}
-          className={`${LINK} disabled:opacity-50`}
+          className={`${LINK} py-2 disabled:opacity-50`}
         >
           {step === 'email' ? 'I have a code' : 'Send a new code'}
         </button>
       </p>
-      <p className="mt-3 text-center text-xs text-neutral-400">
+      <p className="mt-1 text-center text-xs text-neutral-400">
         Remembered it?{' '}
-        <Link href={`/login?${query}`} className={LINK}>
+        <Link href={`/login?${query}`} className={`${LINK} inline-block py-2`}>
           Log in
         </Link>
       </p>

@@ -8,6 +8,7 @@ import { formatDuration } from '@/lib/utils/format-duration';
 import { cn } from '@/lib/utils/cn';
 import { ImageWithFallback } from '@/components/ui/image-with-fallback';
 import { useLikeTrack } from '@/hooks/use-music';
+import { useOutsidePress } from '@/hooks/use-outside-press';
 import { DownloadIcon, useDownloadTrack, useIsDownloaded } from '@/hooks/use-download-track';
 import { usePlayerStore } from '@/stores/player-store';
 import { useAuthStore } from '@/stores/auth-store';
@@ -42,18 +43,9 @@ export function TrackRow({
 
   const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
   const [isMenuOpen, setIsMenuOpen] = React.useState(false);
-  const menuRef = React.useRef<HTMLDivElement>(null);
-
-  React.useEffect(() => {
-    if (!isMenuOpen) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setIsMenuOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isMenuOpen]);
+  // In the lower half of the screen the menu opens upwards, or the player bar would cover it.
+  const [menuOpensUp, setMenuOpensUp] = React.useState(false);
+  const menuRef = useOutsidePress<HTMLDivElement>(isMenuOpen, () => setIsMenuOpen(false));
 
   const isCurrentTrack = currentTrack?.id === track.id;
   const isTrackPlaying = isCurrentTrack && isPlaying;
@@ -125,10 +117,11 @@ export function TrackRow({
         onClick={handleClick}
         className={cn(
           'group flex items-center justify-between rounded-xl px-3 py-2 text-sm',
-          'border cursor-pointer transition-all duration-200 select-none',
+          'border cursor-pointer transition-all duration-200 select-none [container-type:inline-size]',
           // Off-screen rows skip layout/paint (a 192-song playlist is ~10k nodes).
+          // Not in Safari (the browser with hanging-punctuation): it draws them only once on screen, so fast scrolling shows empty rows.
           // Not while the "..." menu is open: the containment would clip it.
-          !isMenuOpen && '[content-visibility:auto] [contain-intrinsic-size:auto_58px]',
+          isMenuOpen ? 'relative z-20' : 'supports-[not_(hanging-punctuation:first)]:[content-visibility:auto] [contain-intrinsic-size:auto_58px]',
           isCurrentTrack
             ? 'bg-white/[0.08] border-brand-500/20'
             : 'hover:bg-white/[0.06] border-transparent hover:border-white/5',
@@ -202,16 +195,16 @@ export function TrackRow({
         </div>
 
         {/* Right side: Actions + Duration */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-          {/* Add to queue / Add to playlist / Download / Remove — collapsed into the "..." menu on mobile
+        <div className="flex items-center gap-1.5 wide-row:gap-2.5 shrink-0">
+          {/* Add to queue / Add to playlist / Download / Remove — collapsed into the "..." menu in a narrow row
               (persistent icons there left almost no room for the title), shown inline with
-              the existing hover-reveal behavior from sm: up where space isn't a problem. */}
+              the existing hover-reveal behavior in a wide one. */}
           <button
             type="button"
             onClick={handleAddToQueueClick}
             aria-label={`Add ${track.title} to queue`}
             title="Add to queue"
-            className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']"
+            className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 wide-row:flex wide-row:opacity-0 wide-row:group-hover:opacity-100 wide-row:group-focus-within:opacity-100 wide-row:[@media(hover:none)]:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']"
           >
             <ListEnd className="h-4 w-4" />
           </button>
@@ -220,7 +213,7 @@ export function TrackRow({
             type="button"
             onClick={handleAddToPlaylistClick}
             aria-label={`Add ${track.title} to playlist`}
-            className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']"
+            className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 wide-row:flex wide-row:opacity-0 wide-row:group-hover:opacity-100 wide-row:group-focus-within:opacity-100 wide-row:[@media(hover:none)]:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']"
           >
             <ListPlus className="h-4 w-4" />
           </button>
@@ -230,8 +223,8 @@ export function TrackRow({
             onClick={handleDownloadClick}
             aria-label={isDownloaded ? `Download ${track.title} (saved in Musify)` : `Download ${track.title}`}
             className={cn(
-              "relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']",
-              isDownloaded && 'sm:opacity-100' // a saved song shows its check without hovering
+              "relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 wide-row:flex wide-row:opacity-0 wide-row:group-hover:opacity-100 wide-row:group-focus-within:opacity-100 wide-row:[@media(hover:none)]:opacity-100 hover:text-white hover:bg-white/10 transition-all before:absolute before:-inset-1.5 before:content-['']",
+              isDownloaded && 'wide-row:opacity-100' // a saved song shows its check without hovering
             )}
           >
             <DownloadIcon trackId={track.id} className="h-4 w-4" />
@@ -242,18 +235,19 @@ export function TrackRow({
               type="button"
               onClick={handleRemoveClick}
               aria-label={`Remove ${track.title} from playlist`}
-              className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 sm:flex sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100 hover:text-danger-400 hover:bg-danger-950/30 transition-all before:absolute before:-inset-1.5 before:content-['']"
+              className="relative hidden h-8 w-8 items-center justify-center rounded-full text-neutral-400 wide-row:flex wide-row:opacity-0 wide-row:group-hover:opacity-100 wide-row:group-focus-within:opacity-100 wide-row:[@media(hover:none)]:opacity-100 hover:text-danger-400 hover:bg-danger-950/30 transition-all before:absolute before:-inset-1.5 before:content-['']"
             >
               <Trash2 className="h-4 w-4" />
             </button>
           )}
 
-          {/* Mobile-only overflow menu carrying the same actions */}
-          <div ref={menuRef} className="relative sm:hidden">
+          {/* Narrow rows: overflow menu carrying the same actions */}
+          <div ref={menuRef} className="relative wide-row:hidden">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                setMenuOpensUp(e.currentTarget.getBoundingClientRect().top > window.innerHeight / 2);
                 setIsMenuOpen((open) => !open);
               }}
               aria-label={`More options for ${track.title}`}
@@ -266,7 +260,10 @@ export function TrackRow({
             {isMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-xl border border-neutral-800 bg-neutral-900 py-1 shadow-2xl"
+                className={cn(
+                  'absolute right-0 z-20 w-44 overflow-hidden rounded-xl border border-neutral-800 bg-neutral-900 py-1 shadow-2xl',
+                  menuOpensUp ? 'bottom-full mb-1' : 'top-full mt-1'
+                )}
               >
                 <button
                   type="button"
@@ -332,14 +329,14 @@ export function TrackRow({
               "relative flex h-8 w-8 items-center justify-center rounded-full text-neutral-400 hover:text-white transition-colors disabled:opacity-50 before:absolute before:-inset-1.5 before:content-['']",
               isLiked
                 ? 'text-brand-500 hover:text-brand-400 opacity-100'
-                : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 sm:[@media(hover:none)]:opacity-100'
+                : 'opacity-100 wide-row:opacity-0 wide-row:group-hover:opacity-100 wide-row:group-focus-within:opacity-100 wide-row:[@media(hover:none)]:opacity-100'
             )}
           >
             <Heart className={cn('h-4 w-4', isLiked && 'fill-current')} />
           </button>
 
           {/* Duration */}
-          <span className="hidden sm:inline text-xs text-neutral-400 font-variant-numeric tabular-nums w-10 text-right">
+          <span className="hidden wide-row:inline text-xs text-neutral-400 font-variant-numeric tabular-nums w-10 text-right">
             {formatDuration(durationSecs)}
           </span>
         </div>

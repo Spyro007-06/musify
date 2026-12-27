@@ -4,6 +4,8 @@ import * as React from 'react';
 import { Volume2, Volume1, VolumeX } from 'lucide-react';
 import { usePlayerStore } from '@/stores/player-store';
 import { getAudioEngine } from '@/lib/audio/audio-engine';
+import { noGlide } from '@/lib/utils/no-glide';
+import { pointerFraction } from '@/lib/utils/pointer-fraction';
 import { cn } from '@/lib/utils/cn';
 
 export interface PlayerVolumeProps {
@@ -18,12 +20,17 @@ export function PlayerVolume({ className, sliderWidth = 'w-24' }: PlayerVolumePr
   const toggleMute = usePlayerStore((s) => s.toggleMute);
   // iOS ignores audio.volume (hardware buttons only), so the slider would do nothing there.
   const [canSetVolume, setCanSetVolume] = React.useState(true);
-  React.useEffect(() => setCanSetVolume(getAudioEngine().supportsCrossfade()), []);
+  React.useEffect(() => setCanSetVolume(getAudioEngine().canSetVolume()), []);
 
   const effectiveVolume = isMuted ? 0 : volume;
 
   const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setVolume(Number(e.target.value));
+  };
+
+  const handlePointer = (e: React.PointerEvent) => {
+    if (e.type === 'pointerdown') e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.buttons === 1) setVolume(pointerFraction(e));
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -54,7 +61,12 @@ export function PlayerVolume({ className, sliderWidth = 'w-24' }: PlayerVolumePr
       </button>
 
       {/* Volume Slider */}
-      <div className={cn('relative flex items-center py-1', sliderWidth)}>
+      <div
+        ref={noGlide}
+        onPointerDown={handlePointer}
+        onPointerMove={handlePointer}
+        className={cn('relative flex cursor-pointer touch-none items-center py-1 [@media(pointer:coarse)]:py-4', sliderWidth)}
+      >
         {/* Track bar */}
         <div className="h-1 w-full rounded-full bg-neutral-800 group-hover:h-1.5 transition-all overflow-hidden relative">
           <div
@@ -77,12 +89,12 @@ export function PlayerVolume({ className, sliderWidth = 'w-24' }: PlayerVolumePr
           aria-valuemax={100}
           aria-valuenow={volumePercent}
           aria-valuetext={`${volumePercent}%`}
-          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+          className="pointer-events-none absolute inset-0 w-full h-full opacity-0"
         />
 
         {/* Thumb indicator on hover */}
         <div
-          className="absolute h-3 w-3 rounded-full bg-white shadow-md pointer-events-none scale-0 group-hover:scale-100 transition-transform -translate-x-1/2"
+          className="absolute h-3 w-3 rounded-full bg-white shadow-md pointer-events-none scale-0 group-hover:scale-100 [@media(hover:none)]:scale-100 transition-transform -translate-x-1/2"
           style={{ left: `${volumePercent}%` }}
         />
       </div>

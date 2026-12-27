@@ -17,7 +17,7 @@ export function SectionHeader({ title, subtitle, seeAllHref, className }: Sectio
         {subtitle && <p className="text-sm text-neutral-400 mt-1">{subtitle}</p>}
       </div>
       {seeAllHref && (
-        <Link href={seeAllHref} className="shrink-0 text-sm font-semibold text-brand-300 hover:text-brand-200">
+        <Link href={seeAllHref} className="relative before:absolute before:-inset-3 before:content-[''] shrink-0 text-sm font-semibold text-brand-300 hover:text-brand-200">
           See all
         </Link>
       )}

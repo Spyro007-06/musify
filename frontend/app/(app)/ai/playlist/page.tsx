@@ -14,7 +14,7 @@ export default function AiPlaylistPage() {
         <button
           type="button"
           onClick={goBack}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-neutral-400 hover:text-white transition-colors"
+          className="relative before:absolute before:-inset-3.5 before:content-[''] inline-flex items-center gap-2 text-xs font-semibold text-neutral-400 hover:text-white transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
           Back

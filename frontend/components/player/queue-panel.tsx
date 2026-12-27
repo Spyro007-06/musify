@@ -8,6 +8,7 @@ import { Track } from '@/types/track';
 import { cn } from '@/lib/utils/cn';
 import { useDragReorder } from '@/hooks/use-drag-reorder';
 import { useBackToClose } from '@/hooks/use-back-to-close';
+import { useOutsidePress } from '@/hooks/use-outside-press';
 
 type Section = QueueRef['section'];
 const refKey = (section: Section, index: number) => `${section}:${index}`;
@@ -162,7 +163,7 @@ export function QueuePanel() {
         role="dialog"
         aria-label="Queue"
         aria-modal="true"
-        className="relative z-10 flex h-full w-full max-w-md flex-col bg-neutral-950 border-l border-white/10 shadow-2xl overflow-hidden"
+        className="relative z-10 flex h-full w-full max-w-md flex-col bg-neutral-950 border-l border-white/10 pr-[env(safe-area-inset-right,0px)] shadow-2xl overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-white/10 p-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] sm:p-5">
@@ -179,7 +180,7 @@ export function QueuePanel() {
               <button
                 type="button"
                 onClick={clearQueue}
-                className="rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 transition-colors"
+                className="relative before:absolute before:-inset-2 before:content-[''] rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 transition-colors"
               >
                 Clear
               </button>
@@ -191,7 +192,7 @@ export function QueuePanel() {
                   setEditing((e) => !e);
                   setSelected(new Set());
                 }}
-                className="rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 transition-colors"
+                className="relative before:absolute before:-inset-2 before:content-[''] rounded-full bg-white/10 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-white/20 transition-colors"
               >
                 {editing ? 'Done' : 'Edit'}
               </button>
@@ -200,7 +201,7 @@ export function QueuePanel() {
               type="button"
               onClick={() => setQueueOpen(false)}
               aria-label="Close queue"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors"
             >
               <X className="h-5 w-5" />
             </button>
@@ -208,7 +209,7 @@ export function QueuePanel() {
         </div>
 
         {/* List */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-1">
+        <div className="flex-1 overflow-y-auto overscroll-contain p-3 space-y-1">
           {currentTrack && (
             <div className="flex items-center gap-3 rounded-lg px-2 py-2">
               <div className="relative h-11 w-11 shrink-0 overflow-hidden rounded bg-neutral-800">
@@ -305,7 +306,7 @@ function BarButton({ label, active, onClick, icon }: { label: string; active: bo
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'flex flex-col items-center gap-1 rounded-xl bg-white/[0.06] py-2.5 text-xs font-semibold transition-colors hover:bg-white/10',
+        'flex w-full flex-col items-center gap-1 rounded-xl bg-white/[0.06] py-2.5 text-xs font-semibold transition-colors hover:bg-white/10',
         active ? 'text-brand-400' : 'text-neutral-300'
       )}
     >
@@ -331,6 +332,7 @@ function SleepTimerButton() {
   const setSleepTimer = usePlayerStore((s) => s.setSleepTimer);
   const [open, setOpen] = React.useState(false);
   const [now, setNow] = React.useState(() => Date.now());
+  const menuRef = useOutsidePress<HTMLDivElement>(open, () => setOpen(false));
 
   // Keep the "23 min" countdown fresh while a timer runs.
   React.useEffect(() => {
@@ -353,10 +355,10 @@ function SleepTimerButton() {
   };
 
   return (
-    <div className="relative">
+    <div ref={menuRef} className="relative">
       <BarButton label={label} active={active} onClick={() => setOpen((o) => !o)} icon={<Timer className="h-5 w-5" />} />
       {open && (
-        <div role="menu" className="absolute bottom-full right-0 z-20 mb-2 w-48 overflow-hidden rounded-xl border border-neutral-800 bg-neutral-900 py-1 shadow-2xl">
+        <div role="menu" className="absolute bottom-full right-0 z-20 mb-2 max-h-[calc(100dvh-8rem)] w-48 overflow-y-auto rounded-xl border border-neutral-800 bg-neutral-900 py-1 shadow-2xl">
           <p className="px-3 py-2 text-xs font-semibold text-neutral-400">Stop audio in</p>
           {TIMER_OPTIONS.map((o) => (
             <button

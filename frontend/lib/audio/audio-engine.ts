@@ -51,6 +51,11 @@ export function stepAfterSong(step: number, clean: number, troubled: boolean): {
   return { step, clean: step > 0 ? clean + 1 : 0 };
 }
 
+/** iPhone or iPad. An iPad says it is a Mac, but no Mac has a touchscreen. */
+function isAppleTouch(platform: string, touchPoints: number): boolean {
+  return /^iP/.test(platform) || (platform === 'MacIntel' && touchPoints > 1);
+}
+
 interface Held {
   src: string;
   at: number;
@@ -110,8 +115,10 @@ export class AudioEngine {
   private crossfadeNextLoadMs = 0;
   /** The last load() switched elements, so a refused play() can fall back. */
   private switchedOnLoad = false;
-  /** iOS ignores audio.volume, so a fade there would just overlap two songs. */
+  /** iPhones ignore audio.volume (iPads don't). */
   private readonly volumeIsSettable: boolean = false;
+  /** iPhone or iPad: one element plays everything, and it never really pauses (see usesStandby and hold). */
+  private readonly isIOS: boolean = true;
   /**
    * Steps below 320 kbps (index into BITRATES), one more each time a song
    * stalls STALLS_BEFORE_DOWNGRADE times (a crowded Wi-Fi, a weak signal):
@@ -143,9 +150,9 @@ export class AudioEngine {
     const probe = new Audio();
     probe.volume = 0.5;
     // Reading it back isn't enough: iPhones accept the value and undo it a moment later.
-    // shortcut: iPads let pages set volume, so they get none of the iOS handling here; add it if someone uses one.
     const locked = CSS.supports('selector(:volume-locked)') && probe.matches(':volume-locked');
     this.volumeIsSettable = probe.volume === 0.5 && !locked;
+    this.isIOS = !this.volumeIsSettable || isAppleTouch(navigator.platform, navigator.maxTouchPoints);
 
     const prime = () => {
       for (const el of this.elements) {
@@ -171,22 +178,27 @@ export class AudioEngine {
   }
 
   /**
-   * iOS (volume not settable) plays everything on one element: its lock screen
-   * follows the element it first saw play, so after a switch to the standby it
-   * showed "paused" while music played. Crossfade is already off there, and an
-   * element that already played may change song in the background.
+   * iOS plays everything on one element: its lock screen follows the element
+   * it first saw play, so after a switch to the standby it showed "paused"
+   * while music played. So there's no crossfade there either. An element that
+   * already played may change song in the background.
    */
   private usesStandby(el?: HTMLAudioElement): boolean {
-    return this.volumeIsSettable || el === this.audio;
+    return !this.isIOS || el === this.audio;
   }
 
   public updateEvents(events: AudioEngineEvents) {
     this.events = { ...this.events, ...events };
   }
 
-  /** Whether crossfading can work in this browser (volume is controllable). */
-  public supportsCrossfade(): boolean {
+  /** Whether a volume slider does anything on this device. */
+  public canSetVolume(): boolean {
     return this.volumeIsSettable;
+  }
+
+  /** Crossfading needs two elements playing at different volumes. */
+  public supportsCrossfade(): boolean {
+    return !this.isIOS;
   }
 
   private setupListeners(el: HTMLAudioElement) {
@@ -263,7 +275,7 @@ export class AudioEngine {
 
   /** The next load() crossfades for this long instead of cutting (0 = cut). */
   public armCrossfade(seconds: number) {
-    this.crossfadeNextLoadMs = this.volumeIsSettable ? Math.max(0, seconds) * 1000 : 0;
+    this.crossfadeNextLoadMs = this.supportsCrossfade() ? Math.max(0, seconds) * 1000 : 0;
   }
 
   /**
@@ -494,7 +506,7 @@ export class AudioEngine {
     this.endFade();
     if (this.held && keepReady) return;
     if (this.held) this.dropHold(this.audio);
-    else if (keepReady && !this.volumeIsSettable && !this.audio.paused) return this.hold(this.audio); // iOS
+    else if (keepReady && this.isIOS && !this.audio.paused) return this.hold(this.audio);
     this.audio.pause();
   }
 
@@ -571,7 +583,7 @@ export class AudioEngine {
     const base = this.muted ? 0 : this.volume;
     const progress = this.fade ? Math.min(1, (performance.now() - this.fade.start) / this.fade.ms) : 1;
     for (const el of this.elements) {
-      el.muted = this.muted;
+      el.muted = this.muted && !this.held; // see hold
       if (el === this.audio) el.volume = base * Math.sin((progress * Math.PI) / 2);
       else if (this.fade?.from === el) el.volume = base * Math.cos((progress * Math.PI) / 2);
     }
@@ -641,12 +653,18 @@ if (typeof process !== 'undefined' && process.argv?.[1]?.endsWith('audio-engine.
   for (let i = 0; i <= MAX_RETRIES; i++) watch();
   check(reconnects === MAX_RETRIES && lost === 1 && el.paused, 'a stuck song reconnects, then stops with a message');
 
-  // iOS (volume not settable, as in this engine): a pause swaps in silence, Play puts the song back at its spot.
+  check(isAppleTouch('iPhone', 5) && isAppleTouch('MacIntel', 5), 'an iPad says it is a Mac, with a touchscreen');
+  check(!isAppleTouch('MacIntel', 0) && !isAppleTouch('Win32', 10) && !isAppleTouch('Linux armv81', 5), 'Macs, Windows and Android are not iOS');
+
+  // iOS (as in this engine): a pause swaps in silence, Play puts the song back at its spot.
   const phone = { src: song, currentTime: 30, duration: 200, paused: false, loop: false, muted: false, volume: 1,
     pause: () => (phone.paused = true), play: async () => void (phone.paused = false) };
   engine['elements'] = [phone as unknown as HTMLAudioElement];
   engine.pause();
   check(phone.src !== song && phone.loop && !phone.paused && engine.isPaused(), 'paused, but still sounding to iOS');
+  engine.setMuted(true);
+  check(!phone.muted, 'muting while paused keeps it sounding to iOS');
+  engine.setMuted(false);
   engine.seek(90);
   void engine.play();
   check(phone.src === song && !phone.loop && phone.currentTime === 90 && !engine.isPaused(), 'plays on where it was sought to');

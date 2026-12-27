@@ -32,7 +32,7 @@ export function PlaybackSettingsInfo({ className }: PlaybackSettingsInfoProps) {
   const setDjEnabled = usePlayerStore((s) => s.setDjEnabled);
   const [canSpeak, setCanSpeak] = React.useState(true);
   React.useEffect(() => setCanSpeak('speechSynthesis' in window), []);
-  // Checked after mount: it depends on the browser (iOS doesn't let pages set volume).
+  // Checked after mount: it depends on the device (not on iPhone and iPad).
   const [canFade, setCanFade] = React.useState(true);
   React.useEffect(() => setCanFade(getAudioEngine().supportsCrossfade()), []);
 
@@ -54,7 +54,7 @@ export function PlaybackSettingsInfo({ className }: PlaybackSettingsInfoProps) {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
         {/* Streaming quality (data saver) */}
         <div className="rounded-xl bg-neutral-950/40 p-4 border border-white/5 space-y-3">
           <span id="stream-quality" className="block text-xs font-semibold text-white">
@@ -62,7 +62,7 @@ export function PlaybackSettingsInfo({ className }: PlaybackSettingsInfoProps) {
           </span>
           <div role="radiogroup" aria-labelledby="stream-quality" className="grid grid-cols-4 gap-1">
             {QUALITIES.map((q) => (
-              <label key={q.value} className="cursor-pointer">
+              <label key={q.value} className="relative cursor-pointer">
                 <input
                   type="radio"
                   name="stream-quality"
@@ -71,7 +71,7 @@ export function PlaybackSettingsInfo({ className }: PlaybackSettingsInfoProps) {
                   onChange={() => setQuality(q.value)}
                   aria-label={q.value === 'auto' ? 'Auto' : `${q.value} kbps`}
                 />
-                <span className="flex items-center justify-center gap-1 rounded-full py-1.5 text-xs font-semibold bg-white/[0.07] text-white transition-colors hover:bg-white/[0.12] peer-checked:bg-brand-500 peer-checked:text-black peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400">
+                <span className="flex items-center justify-center gap-1 rounded-full py-2.5 text-xs font-semibold bg-white/[0.07] text-white transition-colors hover:bg-white/[0.12] peer-checked:bg-brand-500 peer-checked:text-black peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400">
                   {quality === q.value && <Check className="h-3 w-3" aria-hidden="true" />}
                   {q.label}
                 </span>
@@ -120,12 +120,12 @@ export function PlaybackSettingsInfo({ className }: PlaybackSettingsInfoProps) {
           disabled={!canFade}
           onChange={(e) => setCrossfade(Number(e.target.value))}
           aria-valuetext={crossfade === 0 ? 'Off' : `${crossfade} seconds`}
-          className="w-full brand-brand-500 disabled:opacity-40"
+          className="h-8 w-full accent-brand-500 disabled:opacity-40"
         />
         <p className="text-xs text-neutral-400 leading-relaxed">
           {canFade
             ? 'Blend the end of each song into the next. The next song is always buffered early, so even with crossfade off there is no gap between tracks.'
-            : "This browser doesn't let websites change playback volume, so crossfade isn't available here. Songs still play back to back without a gap."}
+            : "Crossfade isn't available on iPhone and iPad. Songs still play back to back."}
         </p>
       </div>
 
@@ -143,7 +143,7 @@ export function PlaybackSettingsInfo({ className }: PlaybackSettingsInfoProps) {
             aria-checked={djEnabled && canSpeak}
             disabled={!canSpeak}
             onClick={() => setDjEnabled(!djEnabled)}
-            className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors disabled:opacity-40 ${djEnabled && canSpeak ? 'bg-brand-500' : 'bg-neutral-800'}`}
+            className={`relative before:absolute before:-inset-2.5 before:content-[''] inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors disabled:opacity-40 ${djEnabled && canSpeak ? 'bg-brand-500' : 'bg-neutral-800'}`}
           >
             <span
               className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow transition ${djEnabled && canSpeak ? 'translate-x-5' : 'translate-x-0'}`}

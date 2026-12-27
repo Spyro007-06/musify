@@ -420,7 +420,7 @@ function HomeFeed({ dealt }: { dealt: boolean }) {
           </div>
           <Link
             href="/discover"
-            className="group flex items-center gap-1 shrink-0 text-xs sm:text-sm font-semibold text-neutral-400 hover:text-brand-400 transition-colors"
+            className="group relative before:absolute before:-inset-3 before:content-[''] flex items-center gap-1 shrink-0 text-xs sm:text-sm font-semibold text-neutral-400 hover:text-brand-400 transition-colors"
           >
             <span>See all</span>
             <ChevronRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
