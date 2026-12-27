@@ -48,7 +48,10 @@ Future<void> main() async {
         artDownscaleWidth: 512,
         artDownscaleHeight: 512,
       ),
-    ),
+    ).then((_) {
+      // The login may have ended before Android's side was there to hear of it.
+      if (player.current == null) unawaited(forgetSong());
+    }),
   );
   unawaited(downloads.resume());
 }

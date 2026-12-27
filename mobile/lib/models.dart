@@ -125,7 +125,7 @@ const months = [
   'December',
 ];
 
-String pluralize(int count, String singular) => '$count $singular${count == 1 ? '' : 's'}';
+String pluralize(int count, String singular) => '${withCommas(count)} $singular${count == 1 ? '' : 's'}';
 
 /// Where to load a picture from, in the size that fits. Null for what isn't one: JioSaavn sometimes sends an error page
 /// as the address, and has a bright white stand-in for a missing photo.

@@ -558,10 +558,12 @@ class MediaControls extends BaseAudioHandler {
   }
 
   void _show() {
-    final track = _player.current;
+    final track = _player.current, shown = mediaItem.value;
     if (track == null) {
-      if (mediaItem.value != null) mediaItem.add(null);
-    } else if (track.id != mediaItem.value?.id || _player.duration != mediaItem.value?.duration) {
+      if (shown != null) mediaItem.add(null);
+    } else if (track.id != shown?.id ||
+        // Without the sound only the catalogue's length is known. Sending that would bring the notification back.
+        _player.active && _player.duration != shown?.duration) {
       final online = coverAddress(track.artwork, 500);
       mediaItem.add(
         MediaItem(

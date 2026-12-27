@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two rows and more: the cover all over, with the song and the buttons on it, see SongWidget.kt -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background">
+
+    <!-- The cover hides it -->
+    <ImageView
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_gravity="end"
+        android:layout_margin="14dp"
+        android:importantForAccessibility="no"
+        android:src="@drawable/mark" />
+    <ImageView
+        android:id="@+id/cover"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:background="@drawable/widget_shade"
+        android:orientation="vertical"
+        android:paddingTop="40dp"
+        android:paddingBottom="6dp">
+        <TextView
+            android:id="@+id/title"
+            style="@style/WidgetTitle"
+            android:layout_marginHorizontal="14dp"
+            android:text="Musify" />
+        <TextView
+            android:id="@+id/artist"
+            style="@style/WidgetArtist"
+            android:layout_marginHorizontal="14dp"
+            android:text="Your song" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal">
+            <include layout="@layout/widget_buttons" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

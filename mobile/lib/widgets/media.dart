@@ -728,6 +728,7 @@ class PageTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(
+    spacing: 16,
     children: [
       Expanded(
         child: Column(

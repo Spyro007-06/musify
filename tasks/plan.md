@@ -1,6 +1,6 @@
 # Musify in Flutter: the plan
 
-Written 25 December 2026, from the web app at commit `73d5d80`. Phases 1 to 5 are built and work on a virtual phone with Android 14. Next is the test on your own phone (task 2). On 26 December 2026 you asked for two things ahead of their turn: resetting a forgotten password (task 4) and the download on the website (task 32).
+Written 25 December 2026, from the web app at commit `73d5d80`. Phases 1 to 5 are built and work on a virtual phone with Android 14. Next is the test on your own phone (task 2). On 26 December 2026 you asked for two things ahead of their turn: resetting a forgotten password (task 4) and the download on the website (task 32). The same day you asked for the website's missing features, swipes and widgets, so most of phases 6 and 7 is built too, in one go. What is still missing stands under each task.
 
 **Goal:** a native Android app that does what the web app does on a phone, keeps playing with the screen off, and finishes downloads by itself.
 
@@ -145,31 +145,32 @@ A ticked task is built, has tests, and works on a virtual phone with Android 14 
 - [x] **16. Library and Recently Played** (S, after 10). `/library`, `/library/recently-played`. Built early, with phase 4.
   - From: the pages of the same name
   - Done when: a song played on the website shows after pulling down to refresh.
-- [ ] **17. Create and change playlists** (M, after 14). Create, rename, delete, and add a song from any song menu.
+- [x] **17. Create and change playlists** (M, after 14). Create, rename, delete, and add a song from any song menu.
   - From: `components/playlist/`
   - Done when: every change shows on the website, and a change that fails is undone on screen with a message.
-- [ ] **18. Edit a playlist** (M, after 17). Reorder, remove, add songs, share.
+- [x] **18. Edit a playlist** (M, after 17). Reorder, remove, add songs, share.
   - From: `app/(app)/playlists/[id]/page.tsx`
   - Done when: only the owner sees the edit buttons, a new order is still there after reopening, and a shared link also opens on a phone without the app.
-- [ ] **19. AI playlist and AI Studio** (M, after 17). `/ai/playlist`, `/ai`. The AI Playlist tab joins the bottom bar.
+- [x] **19. AI playlist and AI Studio** (M, after 17). `/ai/playlist`, `/ai`. The AI Playlist tab joins the bottom bar.
   - From: `components/ai/`, `hooks/use-ai.ts`
   - Done when: a request gives songs you can play and save, and reaching the hourly limit gives a clear message.
 
 ## Phase 7: Other screens and extras
 
-- [ ] **20. Full Home** (M, after 13). Mixes, artist stations, mood check-in, Discover Weekly, themed rows, genres and the language filter.
+- [x] **20. Full Home** (M, after 13). Mixes, artist stations, mood check-in, Discover Weekly, themed rows, genres and the language filter.
   - From: `app/(app)/home/page.tsx`, `components/home/`, `components/discover/`, `components/layout/language-selector.tsx`
   - Done when: the rows change with every start like on the website, and follow the mood and language you pick.
-- [ ] **21. Browse and Discover** (M, after 10). `/browse`, `/discover`
+- [x] **21. Browse and Discover** (M, after 10). `/browse`, `/discover`
   - From: the pages of the same name, `hooks/use-recommendations.ts`
   - Done when: a genre card opens the songs of that genre, and every Discover row plays or opens.
 - [ ] **22. Settings and profile** (M, after 5). `/settings`, `/profile`: account, name and photo, music preferences.
   - From: `components/user/`
   - Done when: every change shows on the website.
-- [ ] **23. Quality, crossfade and sleep timer** (M, after 9 and 22). The crossfade button in the queue already works.
+  - Still missing: the photo. The favourite artists and albums you typed on the website are kept, but only changed there.
+- [x] **23. Quality, crossfade and sleep timer** (M, after 9 and 22). The crossfade button in the queue already works.
   - From: `components/user/playback-settings-info.tsx`, `components/player/queue-panel.tsx`
   - Done when: Auto drops to 160 kbps on 3G or with Data Saver on, and to 96 on 2G (this may need a little Kotlin). The sleep timer stops the music with the screen off.
-- [ ] **24. Lyrics** (M, after 8). In time with the song, in Latin script, and with the English meaning.
+- [x] **24. Lyrics** (M, after 8). In time with the song, in Latin script, and with the English meaning.
   - From: `components/player/lyrics-panel.tsx`
   - Done when: the lit line follows the singer, tapping a line jumps there, and scrolling by hand isn't fought.
 - [ ] **25. DJ** (S, after 23)
@@ -178,6 +179,7 @@ A ticked task is built, has tests, and works on a virtual phone with Android 14 
 - [ ] **26. Stats** (S, after 16). `/library/stats` and its card to share, which the website already draws.
   - From: `app/(app)/library/stats/page.tsx`, `lib/utils/share-card.ts`
   - Done when: the numbers equal the website's for the same month, and the card opens in the share sheet.
+  - Still missing: the card.
 
 ## Phase 8: Sharing and alerts
 
@@ -187,6 +189,7 @@ A ticked task is built, has tests, and works on a virtual phone with Android 14 
 - [ ] **28. Playlist import** (M, after 17 and 27). From a link, a pasted list or screenshots.
   - From: `components/playlist/create-playlist-modal.tsx`, `lib/playlist-import.ts`
   - Done when: long lists show progress, songs that weren't found are listed, and an import that broke off can be continued.
+  - Built: the link. Still missing: the pasted list and the screenshots.
 - [ ] **29. Listen Together** (M, after 27). `/together/:code`
   - From: `stores/together-store.ts`, `components/player/together-bar.tsx`
   - Done when: the app hosts while the website listens and the other way round, within 2 seconds of each other, also with the screen off. A friend without an account can join.
@@ -210,6 +213,17 @@ After the release, keep `android/` for a month. Android won't install an older v
 - [ ] **34. Wrapped** (M, after 26). `/library/wrapped`. Needed by December 2027, because its button only shows in December.
   - From: `app/(app)/library/wrapped/page.tsx`, `lib/wrapped/persona.ts`, `components/wrapped/`
   - Done when: the story plays with its soundtrack and each slide can be shared.
+  - Built: the slides, which you tap or swipe through. Still missing: the soundtrack and sharing a slide.
+
+## Swipes and the widget
+
+Asked for on 26 December 2026. Everything a swipe does also has a button or a menu entry.
+
+- Swipe a song row to the right to queue it, and a row of the queue to the left to remove it.
+- Swipe the mini player or the big cover for the next or previous song, and the mini player up to open the player.
+- Pull the player, the queue or Wrapped down to close it, and any list down to refresh it.
+- Hold a song for its menu.
+- The home-screen widget shows the song with Previous, Play and Next, as a row or, made higher, with the cover all over it. It needs Android 9.
 
 ## Choices (say so if you disagree)
 
@@ -218,17 +232,18 @@ After the release, keep `android/` for a month. Android won't install an older v
 - **Same screen addresses as the website** (`/albums/…`), so website links open the right screen.
 - **Login lasts as long as on the website:** 7 days without use, then you log in again.
 - **Android 8 or newer, as today.** Tablets get the phone layout.
-- **Packages in use:** `just_audio`, `audio_service` and `audio_session` (playback), `flutter_secure_storage` (login), `flutter_riverpod` (answers from the backend), `go_router` (screens), `background_downloader` (downloads), `cached_network_image` (covers), `path_provider` (folders), `url_launcher` (opens the browser for an update), `lucide_icons_flutter` (the website's icons), `material_ui` (Flutter's own buttons and fields). Still to come: `app_links` (links), `realtime_client` (Listen Together), `firebase_messaging` (alerts), `flutter_tts` (DJ), `share_plus` and `receive_sharing_intent` (sharing), `image_picker` (photos). None is discontinued, checked on 25 December 2026.
+- **Packages in use:** `just_audio`, `audio_service` and `audio_session` (playback), `flutter_secure_storage` (login), `flutter_riverpod` (answers from the backend), `go_router` (screens), `background_downloader` (downloads), `cached_network_image` (covers), `path_provider` (folders), `url_launcher` (opens the browser for an update), `lucide_icons_flutter` (the website's icons), `material_ui` (Flutter's own buttons and fields). Still to come: `app_links` (links), `realtime_client` (Listen Together), `firebase_messaging` (alerts), `flutter_tts` (DJ), `receive_sharing_intent` (songs shared into the app), `image_picker` (photos). None is discontinued, checked on 25 December 2026.
 
 ## Not rebuilt
 
 - The start page for visitors (`/`), the song relay (`/saavn`), the service worker and the iPhone workarounds. Only the website needs them.
 - The volume slider. The phone's buttons do that.
-- Not planned: iPhone, a tablet layout, Android Auto, home-screen widgets.
+- Not planned: iPhone, a tablet layout, Android Auto.
 
 ## Changes outside `mobile/`
 
 1. Phase 1: a CI check for `mobile/`, next to the two that exist.
 2. Phase 8: alerts in the backend (task 30).
 3. Done early: the backend's routes and a page on the website for a forgotten password (task 4), and the website's download link, its text and a small file with the newest version number (task 32).
-4. A month after the release: `android/` is removed.
+4. Asked for together with the app's widget: a small player window on the website that stays on top of other windows (Chrome, Edge and Firefox on a computer).
+5. A month after the release: `android/` is removed.

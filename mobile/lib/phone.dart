@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 
 import 'app.dart';
 
-/// What only Android itself can do, see MainActivity.kt.
+/// What only Android itself can do, see Phone.kt.
 const _phone = MethodChannel('musify/phone');
 
 /// Android's list of apps to share a link with. Without one, the link goes to the clipboard.
@@ -12,6 +12,15 @@ Future<void> shareLink(String words, String link) async {
   } on Exception {
     await Clipboard.setData(ClipboardData(text: link));
     toast('Link copied. Anyone with it can listen.', kind: Tone.success);
+  }
+}
+
+/// Takes the last song off the home screen's widget and out of the notifications.
+Future<void> forgetSong() async {
+  try {
+    await _phone.invokeMethod<void>('forgetSong');
+  } on Exception {
+    // Android 8 has no widget.
   }
 }
 

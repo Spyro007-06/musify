@@ -17,7 +17,12 @@ class AiScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Screen(
     slivers: [
-      box(const Chipped('AI Creator', icon: LucideIcons.wandSparkles, color: brand400)),
+      box(
+        const Align(
+          alignment: Alignment.centerLeft,
+          child: Chipped('AI Creator', icon: LucideIcons.wandSparkles, color: brand400),
+        ),
+      ),
       box(
         top: 12,
         const PageTitle(

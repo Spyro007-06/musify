@@ -3,8 +3,9 @@
 A native app on the same backend and accounts as the website. It installs next to the current app in `android/`
 (`app.vercel.musify_adv.beta`) until it replaces it. The order of work and the risks are in `tasks/plan.md`.
 
-It has login, sign-up and a password reset by email, a simple Home, search, albums, artists, liked songs, playlists to play, the player with its
-queue, and downloads. Everything else is still only on the website.
+It does what the website does on a phone, plus swipes and a home-screen widget. Still only on the website: Listen
+Together, the DJ, release alerts, profile photos, importing a playlist from a pasted list or screenshots, and the cards
+to share from Stats and Wrapped.
 
 ## Run and test
 
@@ -17,8 +18,8 @@ flutter test
 flutter run                    # against the live backend
 ```
 
-To try it without a real account, start the stand-in for the backend. It keeps accounts, likes and history in memory
-and gets search, albums and artists from the live site:
+To try it without a real account, start the stand-in for the backend. It keeps accounts, likes, playlists and history
+in memory, makes up what the AI would say, and gets search, albums, artists and lyrics from the live site:
 
 ```bash
 dart run test/fake_backend.dart
@@ -68,4 +69,7 @@ If Gradle on Windows stops with "Unable to establish loopback connection", set
 | `lib/app.dart` | What all screens share: answers from the backend, likes, messages |
 | `lib/screens/login.dart` | Login, sign-up and the three pages of the password reset |
 | `lib/router.dart`, `lib/screens/` | The website's addresses, and a screen for each |
-| `android/…/HeadsetKeys.kt` | Fixes what audio_service makes of headset buttons |
+| `lib/widgets/swipe.dart` | Sideways swipes on song rows, the queue, the mini player and the cover |
+| `lib/phone.dart`, `android/…/Phone.kt` | Android's share sheet, how fast the connection is, and what logging out clears outside the app |
+| `android/…/HeadsetKeys.kt` | Fixes what audio_service makes of headset buttons, and tells the widget what plays |
+| `android/…/SongWidget.kt` | The home-screen widget (Android 9 and later) |

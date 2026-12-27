@@ -20,6 +20,7 @@ import 'package:musify/widgets/basics.dart';
 import 'package:musify/widgets/media.dart';
 
 import 'downloads_test.dart' show FakeLoader;
+import 'fake_backend.dart' show numbers, year;
 import 'player_test.dart' show FakeEngine, FakeStore;
 
 /// Answers from a list instead of the network.
@@ -194,18 +195,10 @@ final catalogue = <String, Object?>{
     ],
   },
   '/user/wrapped': {
-    ...numbers,
-    'firstListen': '${DateTime.now().year}-03-09',
-    'newArtists': null,
+    ...year,
     'topTracks': [
       for (final s in songs.take(5)) {'track': s, 'plays': 12},
     ],
-    'months': [
-      for (var i = 1; i <= 12; i++) {'month': '2026-${'$i'.padLeft(2, '0')}', 'minutes': i * 1000, 'plays': i * 10},
-    ],
-    'peakMonth': '2026-12',
-    'longestStreak': {'days': 12, 'start': '2026-06-03', 'end': '2026-06-14'},
-    'timeOfDay': {'morning': 407, 'afternoon': 525, 'evening': 608, 'night': 234},
   },
   '/search vikram': {
     'tracks': songs,
@@ -216,23 +209,6 @@ final catalogue = <String, Object?>{
     'playlists': [playlist('p1')],
     'top': {'type': 'album', 'id': 'al1', 'title': album['title'], 'subtitle': 'Anirudh Ravichander'},
   },
-};
-
-/// A listener's year, as in the self-check of frontend/lib/wrapped/persona.ts.
-const numbers = {
-  'minutesListened': 5284,
-  'plays': 1774,
-  'skips': 1,
-  'uniqueTracks': 558,
-  'uniqueArtists': 426,
-  'topArtists': [
-    {'id': 'a1', 'name': 'Anirudh Ravichander', 'plays': 407},
-    {'id': 'a2', 'name': 'Ananthakrrishnan and the Orchestra', 'plays': 31},
-  ],
-  'topLanguages': [
-    {'name': 'tamil', 'plays': 1732},
-    {'name': 'english', 'plays': 21},
-  ],
 };
 
 const _forGuests = ['/login', '/signup', '/forgot-password', '/reset-password', '/new-password'];
@@ -313,6 +289,15 @@ void main() {
   }
 
   /// The songs on the page, as they are listed.
+  /// What the app asks Android itself for.
+  List<MethodCall> listenToPhone(WidgetTester tester) {
+    const phone = MethodChannel('musify/phone');
+    final calls = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phone, (call) async => calls.add(call));
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phone, null));
+    return calls;
+  }
+
   List<String> listed(WidgetTester tester) => [
     for (final row in tester.widgetList<SongRow>(find.byType(SongRow))) row.track.id,
   ];
@@ -402,6 +387,8 @@ void main() {
         open('/player');
         await pass(tester, 1);
         for (final button in ['Show lyrics', 'Latin script', 'Meaning', 'Original', 'Show artwork']) {
+          await tester.ensureVisible(find.bySemanticsLabel(button));
+          await tester.pump();
           await tester.tap(find.bySemanticsLabel(button));
           await pass(tester, 1);
         }
@@ -638,8 +625,9 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('logging out clears the player and goes to the login page', (tester) async {
+    testWidgets('logging out clears the player and the widget, and goes to the login page', (tester) async {
       await start(tester);
+      final phone = listenToPhone(tester);
       player.playFrom('Trending Now', Track(songs.first), Track.list(songs));
       lastSearch = 'anirudh';
       await pass(tester, 1);
@@ -648,6 +636,7 @@ void main() {
       await tester.tap(find.text('Log out'));
       await pass(tester, 1);
       expect((here(), player.current, lastSearch), ('/login', null, ''));
+      expect(phone.last.method, 'forgetSong');
       await finish(tester);
     });
 
@@ -851,12 +840,9 @@ void main() {
       backend.answers['/playlists/p2'] = playlist('p2', owner: 'someone');
       await start(tester, path: '/playlists/p2');
       expect(find.bySemanticsLabel('Playlist options'), findsNothing);
-      Object? shared;
-      const phone = MethodChannel('musify/phone');
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phone, (call) async => shared = call.arguments);
-      addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(phone, null));
+      final phone = listenToPhone(tester);
       await tap(tester, find.bySemanticsLabel('Share playlist'));
-      expect(shared, endsWith('\n$website/playlists/p2'));
+      expect(phone.single.arguments, endsWith('\n$website/playlists/p2'));
       await finish(tester);
     });
 

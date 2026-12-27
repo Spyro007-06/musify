@@ -418,6 +418,17 @@ void main() {
     expect(shown('c', standIn), null);
   });
 
+  // Android would show its notification again after a log out, and the widget the song.
+  check('stopping doesn’t announce the song again', (t) async {
+    final controls = MediaControls(player);
+    engine.duration = const Duration(milliseconds: 100400);
+    player.playFrom('Album', song('a'), songs('abcde'));
+    await pass(t, 5);
+    final announced = controls.mediaItem.value;
+    await player.stop();
+    expect(controls.mediaItem.value, same(announced));
+  });
+
   check('logging out stops and forgets', (t) async {
     player.playFrom('Album', song('a'), songs('abcde'));
     await pass(t, 5);

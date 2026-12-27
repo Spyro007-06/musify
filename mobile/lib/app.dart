@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api.dart';
 import 'downloads.dart';
 import 'models.dart';
+import 'phone.dart';
 import 'player.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -187,6 +188,7 @@ void wire() {
     who = api.user?.id;
     if (leaving) {
       player.clear();
+      unawaited(forgetSong());
       // Your own pages ask for a login again. Not after a login: the router's answer comes late, and would bring back
       // the form that has just closed.
       router.refresh();
