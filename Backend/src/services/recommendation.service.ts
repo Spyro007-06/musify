@@ -817,66 +817,42 @@ export class RecommendationService {
         }
       });
 
-      const likes = await prisma.likedTrack.findMany({
-        where: { userId },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-      });
-
-      if (likes.length > 0) {
-        const likedIds = likes.map(l => l.trackId);
-        const likedTracks = await this.saavn.getTracks(likedIds);
-        likedTracks.forEach(addTrack);
-
-        const genres = Array.from(new Set(likedTracks.map(t => t.genre).filter(Boolean)));
-        const artists = Array.from(new Set(likedTracks.flatMap(t => t.artists?.map((a: any) => a.name) || [])));
-        
-        if (genres.length > 0 || artists.length > 0) {
-          const recs = await this.saavn.getRecommendations(
-            genres.slice(0, 3),
-            artists.slice(0, 3),
-            30
-          );
-          recs.forEach(addTrack);
-        }
-      }
-
-      const searches = await prisma.searchHistory.findMany({
-        where: { userId },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      });
-
-      const searchPromises = searches.map(async (search) => {
-        return this.saavn.search(search.query);
-      });
-      const searchResults = await Promise.all(searchPromises);
-      searchResults.forEach(searchRes => {
-        if (searchRes && searchRes.tracks) {
-          searchRes.tracks.forEach(addTrack);
-        }
-      });
-
-      // Their strongest artists: a catalog id, or a name when typed in Settings.
-      const followPromises = (prefs?.favouriteArtists || []).slice(0, 3).map(async (artist: string) => {
-        if (/^\d+$/.test(artist)) return this.saavn.getArtistTopTracks(artist).catch(() => []);
-        const searchRes = await this.saavn.search(artist);
-        if (searchRes.artists && searchRes.artists[0]) {
-          return this.saavn.getArtistTopTracks(searchRes.artists[0].id);
-        }
-        return [];
-      });
-      const followResults = await Promise.all(followPromises);
-      followResults.forEach((topTracks: any[]) => {
-        if (topTracks && topTracks.length) {
-          topTracks.forEach(addTrack);
-        }
-      });
-
-      // The learned model's own picks: scoring can only rank what's in the pool.
-      const modelPicks = await getPrecomputedScores(userId, 50);
-      if (modelPicks.length > 0) {
-        (await this.saavn.getTracks(modelPicks.map((p) => p.trackId)).catch(() => [])).forEach(addTrack);
+      // The listener's own sources, side by side: one after another they took most of the wait. One that fails is
+      // left out; the others still count.
+      const own: (() => Promise<any[]>)[] = [
+        async () => {
+          const likes = await prisma.likedTrack.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 20 });
+          if (likes.length === 0) return [];
+          const likedTracks = await this.saavn.getTracks(likes.map((l) => l.trackId));
+          const genres = Array.from(new Set(likedTracks.map((t) => t.genre).filter(Boolean)));
+          const artists = Array.from(new Set(likedTracks.flatMap((t) => t.artists?.map((a: any) => a.name) || [])));
+          if (genres.length === 0 && artists.length === 0) return likedTracks;
+          return [...likedTracks, ...(await this.saavn.getRecommendations(genres.slice(0, 3), artists.slice(0, 3), 30))];
+        },
+        async () => {
+          const searches = await prisma.searchHistory.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: 5 });
+          // Songs only: a full search asks JioSaavn five times.
+          const found = await Promise.allSettled(searches.map((s) => this.saavn.getRecommendationsByGenres([s.query], 10)));
+          return found.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+        },
+        async () => {
+          // Their strongest artists: a catalog id, or a name when typed in Settings.
+          const topTracks = (prefs?.favouriteArtists || []).slice(0, 3).map(async (artist: string) => {
+            if (/^\d+$/.test(artist)) return this.saavn.getArtistTopTracks(artist).catch(() => []);
+            const [match] = (await this.saavn.search(artist)).artists || [];
+            return match ? this.saavn.getArtistTopTracks(match.id) : [];
+          });
+          return (await Promise.all(topTracks)).flat();
+        },
+        async () => {
+          // The learned model's own picks: scoring can only rank what's in the pool.
+          const picks = await getPrecomputedScores(userId, 50);
+          return picks.length > 0 ? this.saavn.getTracks(picks.map((p) => p.trackId)) : [];
+        },
+      ];
+      for (const source of await Promise.allSettled(own.map((load) => load()))) {
+        if (source.status === 'fulfilled') source.value.forEach(addTrack);
+        else logger.warn('Song suggestions: one source failed and was left out:', source.reason);
       }
 
       // Filter candidates by preferred languages (strict requirement) —

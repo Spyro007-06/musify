@@ -18,6 +18,11 @@ const STALL_MS = 1000;
 const STALLS_BEFORE_DOWNGRADE = 2;
 const SONGS_BEFORE_UPGRADE = 3;
 const MAX_RETRIES = 3;
+// This much of the song loaded ahead: the connection can spare some for the next one.
+const AHEAD_SECONDS = 30;
+// A skip to a song that is ready: long enough to cover the moment an element takes to start, too short to hear a blend.
+const SKIP_FADE_MS = 150;
+const PRELOAD_RETRY_MS = 5000;
 // Playing, but no sound and no new data for this long: the connection is dead, though no error said so.
 const STUCK_MS = 5000;
 // shortcut: after a longer pause iOS freezes the app and Play needs it opened; raise it if that matters more than battery.
@@ -108,6 +113,7 @@ export class AudioEngine {
   private events: AudioEngineEvents = {};
   private currentSrc = '';
   private preloadedSrc = '';
+  private preloadRetryAt = 0;
   private volume = 1;
   private muted = false;
   private fade: Fade | null = null;
@@ -259,7 +265,10 @@ export class AudioEngine {
       if (el.src === SILENT_WAV || this.held) return;
       if (!isActive()) {
         // A failed preload: don't switch to this element for that song.
-        if (el === this.standby) this.preloadedSrc = '';
+        if (el === this.standby) {
+          this.preloadedSrc = '';
+          this.preloadRetryAt = performance.now() + PRELOAD_RETRY_MS;
+        }
         return;
       }
       // The connection dropped mid-song: pick up from the same spot, don't give up.
@@ -280,19 +289,38 @@ export class AudioEngine {
 
   /**
    * Buffers the next song on the standby element so switching to it is instant.
-   * `force` skips the wait for this song to finish downloading: with seconds
+   * `force` skips the wait until this song can spare the connection: with seconds
    * left, a brief stutter beats a next song that can't start in the background.
    */
   public preload(src: string, force = false) {
     const standby = this.standby;
     if (!standby || !this.usesStandby() || this.fade || src === this.currentSrc || src === this.preloadedSrc) return;
-    // Downloading the next song while this one still is splits the
-    // bandwidth, and on a slow connection the playing song stutters.
-    if (!force && !this.activeFullyBuffered()) return;
+    // Downloading the next song while this one needs the bandwidth makes the
+    // playing song stutter on a slow connection.
+    if (!force && !this.activeIsAhead()) return;
+    if (performance.now() < this.preloadRetryAt) return;
     standby.preload = 'auto';
     standby.src = this.sourceFor(src);
     standby.load();
     this.preloadedSrc = src;
+  }
+
+  /** This song is on the standby element, so switching to it takes no loading. */
+  public isPreloaded(src: string): boolean {
+    return src === this.preloadedSrc;
+  }
+
+  /** Full quality: no Data Saver, slow connection or choice of the listener that asks to go easy on data. */
+  public streamsAtBest(): boolean {
+    return this.step() === 0;
+  }
+
+  private dropPreloaded() {
+    const standby = this.standby;
+    if (!this.preloadedSrc || !standby) return;
+    standby.removeAttribute('src');
+    standby.load();
+    this.preloadedSrc = '';
   }
 
   /** Applies from the next song. A new choice also starts over from it after stall step-downs. */
@@ -300,13 +328,7 @@ export class AudioEngine {
     if (quality === this.quality) return;
     this.quality = quality;
     this.bitrateStep = 0;
-    const standby = this.standby;
-    if (this.preloadedSrc && standby) {
-      // The next song is already buffering at the old quality.
-      standby.removeAttribute('src');
-      standby.load();
-      this.preloadedSrc = '';
-    }
+    this.dropPreloaded(); // it was buffering at the old quality
   }
 
   /** Steps below 320: the chosen quality (on Auto, the connection's), or lower after stalls. */
@@ -319,12 +341,14 @@ export class AudioEngine {
     return step > 0 ? atBitrate(src, BITRATES[step]) : src;
   }
 
-  private activeFullyBuffered(): boolean {
+  /** AHEAD_SECONDS of the song, or the rest of it, is loaded. */
+  private activeIsAhead(): boolean {
     const audio = this.audio;
     if (!audio || !Number.isFinite(audio.duration)) return false;
+    const enough = Math.min(audio.currentTime + AHEAD_SECONDS, audio.duration - 1);
     const { buffered } = audio;
     for (let i = 0; i < buffered.length; i++) {
-      if (buffered.start(i) <= audio.currentTime && buffered.end(i) >= audio.duration - 1) return true;
+      if (buffered.start(i) <= audio.currentTime && buffered.end(i) >= enough) return true;
     }
     return false;
   }
@@ -432,7 +456,8 @@ export class AudioEngine {
     if (this.currentSrc === src && outgoing.src) return;
     if (this.held) this.dropHold(outgoing);
 
-    const fadeMs = this.crossfadeNextLoadMs;
+    const wasPreloaded = src === this.preloadedSrc;
+    const fadeMs = this.crossfadeNextLoadMs || (wasPreloaded ? SKIP_FADE_MS : 0);
     this.crossfadeNextLoadMs = 0;
     this.endFade();
     this.stallsThisSong = 0;
@@ -442,7 +467,6 @@ export class AudioEngine {
     ({ step: this.bitrateStep, clean: this.cleanSongs } = stepAfterSong(this.bitrateStep, this.cleanSongs, this.troubled));
     this.troubled = false;
 
-    const wasPreloaded = src === this.preloadedSrc;
     this.switchedOnLoad = wasPreloaded || (fadeMs > 0 && !outgoing.paused);
     if (this.switchedOnLoad) {
       this.activeIndex = 1 - this.activeIndex;
@@ -458,6 +482,7 @@ export class AudioEngine {
         this.events.onDurationChange?.(incoming.duration);
       }
     } else {
+      this.dropPreloaded(); // another song was picked: this one gets the whole connection
       outgoing.src = this.sourceFor(src);
       outgoing.load();
     }
@@ -631,6 +656,16 @@ if (typeof process !== 'undefined' && process.argv?.[1]?.endsWith('audio-engine.
   for (let i = 0; i < 3; i++) state = stepAfterSong(state.step, state.clean, false);
   check(state.step === 1, 'three smooth songs step up once');
   check(stepAfterSong(0, 5, false).step === 0, 'never above the best step');
+
+  // The next song may have the connection once this one is far enough ahead.
+  const isAhead = (at: number, loaded: number) => {
+    engine['elements'] = [
+      { currentTime: at, duration: 200, buffered: { length: 1, start: () => 0, end: () => loaded } } as unknown as HTMLAudioElement,
+    ];
+    return engine['activeIsAhead']();
+  };
+  check(!isAhead(100, 120) && isAhead(100, 131), 'half a minute ahead is enough');
+  check(!isAhead(190, 195) && isAhead(190, 199.5), 'near the end, the rest of the song is');
 
   // Silent with no data: reconnects MAX_RETRIES times, then stops and says so. Moving or paused: left alone.
   let expire = () => {};

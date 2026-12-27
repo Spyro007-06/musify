@@ -314,6 +314,14 @@ describe('GET /api/music/albums/:id and /api/music/albums', () => {
     expect(res.status).toBe(404);
   });
 
+  it('leaves the album itself alone: everyone gets the same one from the cache, but not the same likes', async () => {
+    const album = { id: 'a1', title: 'Album', tracks: [track()] };
+    saavnMock.getAlbum.mockResolvedValue(album);
+    const res = await request(app).get('/api/music/albums/a1');
+    expect(res.body.data.tracks[0].isLiked).toBe(false);
+    expect(album.tracks[0]).not.toHaveProperty('isLiked');
+  });
+
   it('returns a paginated albums list', async () => {
     saavnMock.getNewReleases.mockResolvedValue([{ id: 'a1' }, { id: 'a2' }]);
     const res = await request(app).get('/api/music/albums').query({ page: 1 });

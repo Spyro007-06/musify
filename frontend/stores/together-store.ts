@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { RealtimeChannel, RealtimeClient } from '@supabase/realtime-js';
+import type { RealtimeChannel, RealtimeClient } from '@supabase/realtime-js';
 import { Track } from '@/types/track';
 import { setFollowingHost, usePlayerStore } from '@/stores/player-store';
 import { useAuthStore } from '@/stores/auth-store';
@@ -96,8 +96,17 @@ function hostState(): HostState {
   return { track: p.currentTrack, position: p.currentTime, playing: p.isPlaying, sentAt: Date.now() };
 }
 
-function connect(code: string, role: 'host' | 'guest') {
-  client = new RealtimeClient(REALTIME_URL, { params: { apikey: PUBLISHABLE_KEY } });
+async function connect(code: string, role: 'host' | 'guest') {
+  // Loaded only now: this file is part of every page, and most visits never start a session.
+  const realtime = await import('@supabase/realtime-js').catch(() => null);
+  // Left meanwhile, or already connected by a second tap.
+  if (useTogetherStore.getState().code !== code || channel) return;
+  if (!realtime) {
+    leaveSession();
+    toast.error("Couldn't connect. Check your internet and try again.");
+    return;
+  }
+  client = new realtime.RealtimeClient(REALTIME_URL, { params: { apikey: PUBLISHABLE_KEY } });
   const ch = client.channel(`together:${code}`, {
     config: { broadcast: { self: false }, presence: { key: crypto.randomUUID() } },
   });

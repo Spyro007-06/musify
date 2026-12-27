@@ -26,6 +26,9 @@ String nameOf(Uri url) => url.pathSegments.last.split('_').first;
 /// Plays without sound, as fast as the test's clock.
 class FakeEngine implements Engine {
   final log = <String>[];
+
+  /// The songs that were loaded to play, without those that were only got ready.
+  Iterable<String> get played => log.where((line) => !line.startsWith('ready'));
   final broken = <String>{};
   bool offline = false, refuses = false, sounding = false, blending = false;
   String? prepared;
@@ -35,7 +38,7 @@ class FakeEngine implements Engine {
   @override
   Duration? duration = sec(100);
   @override
-  bool buffering = false, complete = true;
+  bool buffering = false, ahead = true;
   @override
   int quality = 320;
   @override
@@ -152,18 +155,51 @@ void main() {
     await t.pump(const Duration(minutes: 5));
   });
 
-  check('plays on through the list, with each next song ready before the last one ends', (t) async {
+  check('plays on through the list, with each next song ready as soon as this one can spare the connection', (t) async {
+    engine.ahead = false;
     player.playFrom('Album', song('a'), songs('abcde'));
     await pass(t, 1);
     expect((engine.log.single, engine.sounding, player.waiting), ('a', true, false));
-    await pass(t, 67);
-    expect(engine.log, ['a'], reason: 'too early for the next one');
-    await pass(t, 4);
+    await pass(t, 20);
+    expect(engine.log, ['a'], reason: 'this song needs the connection itself');
+    engine.ahead = true;
+    await pass(t, 1);
     expect(engine.log, ['a', 'ready b']);
-    await pass(t, 29);
+    engine.ahead = false;
+    await pass(t, 79);
     expect(engine.log, ['a', 'ready b', 'b fade 0'], reason: 'taken over just before the end, without a cut');
     expect(player.current?.id, 'b');
     expect(api.reports, ['/music/tracks/a/stream', '/user/history a 100', '/music/tracks/b/stream']);
+  });
+
+  check('a skip goes straight to the next song, and the one after it is ready a moment later', (t) async {
+    player.playFrom('Album', song('a'), songs('abcde'));
+    await pass(t, 1);
+    unawaited(player.next());
+    await t.pump(const Duration(milliseconds: 10));
+    expect((engine.log.last, engine.sounding), ('b fade 0', true), reason: 'nothing to load any more');
+    await pass(t, 1);
+    expect(engine.prepared, 'c');
+    player.edit((q) => q.add(song('x')));
+    await pass(t, 1);
+    expect(engine.prepared, 'x', reason: 'it comes first now');
+  });
+
+  check('a next song that was lost with its connection is got ready again', (t) async {
+    player.playFrom('Album', song('a'), songs('abcde'));
+    await pass(t, 1);
+    engine.dropNext();
+    await pass(t, 1);
+    expect(engine.log, ['a', 'ready b', 'ready b']);
+  });
+
+  check('on a slow connection, or to save data, the next song waits for the last half minute', (t) async {
+    player = Player(api, store, engine, online: (_) async => true, bitrate: () async => 160);
+    player.playFrom('Album', song('a'), songs('abcde'));
+    await pass(t, 68);
+    expect(engine.log, ['a']);
+    await pass(t, 4);
+    expect(engine.log, ['a', 'ready b']);
   });
 
   check('a short song blends too, although the next one can\'t be got ready during the blend before', (t) async {
@@ -211,7 +247,7 @@ void main() {
     unawaited(player.play());
     await pass(t, 80);
     expect((player.playing, engine.sounding, player.sleepAtEnd), (false, false, false));
-    expect((player.current?.id, player.position.value, engine.prepared), ('a', Duration.zero, null));
+    expect((player.current?.id, player.position.value), ('a', Duration.zero));
     expect(api.reports.last, '/user/history a 100');
     unawaited(player.play());
     await pass(t, 105);
@@ -276,7 +312,7 @@ void main() {
     expect((player.playing, player.waiting, player.current?.id), (true, true, 'a'));
     engine.offline = false;
     await pass(t, 5);
-    expect(engine.log.last, 'a at ${at.inSeconds}');
+    expect(engine.played.last, 'a at ${at.inSeconds}');
     expect((engine.sounding, player.waiting), (true, false));
     expect(api.reports, ['/music/tracks/a/stream'], reason: 'still the same play');
   });
@@ -310,7 +346,7 @@ void main() {
     unawaited(player.seek(sec(50)));
     unawaited(player.play());
     await pass(t, 1);
-    expect(engine.log, ['b at 50']);
+    expect(engine.played, ['b at 50']);
   });
 
   check('a call pauses and gives the sound back; paused during the call, it stays paused', (t) async {
@@ -380,7 +416,7 @@ void main() {
     unawaited(player.next().timeout(const Duration(milliseconds: 1), onTimeout: () {}));
     player.playFrom('Album', song('d'), songs('abcde'));
     await pass(t, 2);
-    expect(engine.log.last, 'd');
+    expect(engine.played.last, 'd');
     expect(api.reports, ['/music/tracks/d/stream']);
   });
 

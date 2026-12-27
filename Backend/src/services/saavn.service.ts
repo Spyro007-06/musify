@@ -2,8 +2,7 @@ import { SearchService, SongService, DiscoverService, ArtistService, AlbumServic
 import { logger } from '@utils/logger';
 import { isNotFound, resilientCall } from '@utils/resilience';
 import { SaavnUpstreamError } from '@utils/SaavnUpstreamError';
-import { withCache } from '@utils/cache';
-import { markRedisDown, redis, redisAvailable } from '@config/redis';
+import { withCache, withSongCache } from '@utils/cache';
 import { dedupeById } from '@utils/dedupe';
 import { env } from '@config/env';
 import { viaSaavnProxy, withMissingSongs, withoutSimilarBios } from '@utils/saavnProxy';
@@ -486,77 +485,27 @@ export class SaavnService {
     }
   }
 
-  /** Genuinely not-found: call succeeded, no such track. Upstream failure: throws SaavnUpstreamError. */
+  /** Null when there's no such song. An upstream failure throws SaavnUpstreamError. */
   public async getTrack(id: string): Promise<any> {
-    try {
-      const songs = await resilientCall(SAAVN_BREAKER.TRACK, () => this.songService.getSongByIds({ songIds: id }));
-      return songs && songs.length > 0 ? this.mapTrack(songs[0]) : null;
-    } catch (error) {
-      if (isNotFound(error)) return null;
-      logger.error(`❌ JioSaavn getTrack failed for ID ${id}:`, error);
-      throw new SaavnUpstreamError(`JioSaavn is currently unavailable (track ${id}).`, error);
-    }
-  }
-
-  /** Same distinction as getTrack: only throws on a genuine upstream failure, not on missing ids. */
-  public async getTracks(ids: string[]): Promise<any[]> {
-    if (ids.length === 0) return [];
-    try {
-      const songIdsParam = ids.join(',');
-      const songs = await resilientCall(SAAVN_BREAKER.TRACK, () => this.songService.getSongByIds({ songIds: songIdsParam }));
-      if (!songs) return [];
-      // Preserve input order
-      const mapped = songs.map((s: any) => this.mapTrack(s)).filter(Boolean);
-      return ids.map(id => mapped.find((t: any) => t && t.id === id)).filter(Boolean);
-    } catch (error) {
-      if (isNotFound(error)) return [];
-      logger.error('❌ JioSaavn getTracks failed:', error);
-      throw new SaavnUpstreamError('JioSaavn is currently unavailable.', error);
-    }
+    return (await this.getTracks([id]))[0] ?? null;
   }
 
   /**
-   * Cache-aside variant of getTracks, for background/batch callers (the
-   * processMusicMetadata job) where a few hours of staleness is fine —
-   * unlike getTrack/getTracks, which stay live-only for user-facing reads.
-   *
-   * Batches cache misses through getTracks: one upstream call rather than
-   * one per id. Missing ids are simply left out, as in getTracks.
+   * Songs by id, in that order, without the ones that don't exist. Throws only on an upstream failure.
+   * Cached for as long as a song's stream address is: every playlist, liked song and recent play goes through here,
+   * and decoding a long list again on each visit is slow on Render's 0.1 CPU.
    */
-  public async getTracksCached(ids: string[], ttlSeconds = 21600): Promise<any[]> {
-    if (ids.length === 0) return [];
-
-    const cached = new Map<string, any>();
-    if (redisAvailable()) {
-      await Promise.all(
-        ids.map(async (id) => {
-          try {
-            const hit = await redis!.get<any>(`saavn:track:${id}`);
-            if (hit) cached.set(id, hit);
-          } catch (err) {
-            markRedisDown(err);
-          }
-        })
-      );
-    }
-
-    const misses = ids.filter((id) => !cached.has(id));
-    const fetched = misses.length > 0 ? await this.getTracks(misses) : [];
-
-    if (redisAvailable() && fetched.length > 0) {
-      await Promise.all(
-        fetched.map((track: any) =>
-          redis!.set(`saavn:track:${track.id}`, track, { ex: ttlSeconds }).catch((err) => {
-            logger.warn(`Redis cache write failed for track "${track.id}":`, err);
-          })
-        )
-      );
-    }
-
-    for (const track of fetched) cached.set(track.id, track);
-
-    // Preserve input order; ids that were never found (by either path) are simply omitted.
-    return ids.map((id) => cached.get(id)).filter(Boolean);
+  public async getTracks(ids: string[]): Promise<any[]> {
+    return withSongCache<any>(ids, 21600, async (missing) => {
+      try {
+        const songs = await resilientCall(SAAVN_BREAKER.TRACK, () => this.songService.getSongByIds({ songIds: missing.join(',') }));
+        return (songs || []).map((s: any) => this.mapTrack(s)).filter(Boolean);
+      } catch (error) {
+        if (isNotFound(error)) return [];
+        logger.error(`❌ JioSaavn getTracks failed for ${missing.length} song(s), first ${missing[0]}:`, error);
+        throw new SaavnUpstreamError('JioSaavn is currently unavailable.', error);
+      }
+    });
   }
 
   /**
@@ -583,69 +532,56 @@ export class SaavnService {
 
   public async getAlbum(id: string): Promise<any> {
     try {
-      const album = await resilientCall(SAAVN_BREAKER.CATALOG, () => this.albumService.getAlbumById(id));
-      return this.mapAlbum(album);
+      return await withCache(`saavn:album:${id}`, 3600, async () =>
+        this.mapAlbum(await resilientCall(SAAVN_BREAKER.CATALOG, () => this.albumService.getAlbumById(id)))
+      );
     } catch (error) {
       logger.error(`❌ JioSaavn getAlbum failed for ID ${id}:`, error);
       throw new SaavnUpstreamError(`JioSaavn is currently unavailable (album ${id}).`, error);
     }
   }
 
-  public async getArtist(id: string): Promise<any> {
+  /** JioSaavn sends an artist's profile, songs, albums and similar artists in one answer, and a page asks for all four. */
+  private async getArtistPage(id: string) {
     try {
-      const artist = await resilientCall(SAAVN_BREAKER.ARTIST, () =>
-        this.artistService.getArtistById({
-          artistId: id,
-          page: 0,
-          songCount: 1,
-          albumCount: 1,
-          sortBy: 'popularity',
-          sortOrder: 'desc'
-        })
-      );
-      return this.mapArtist(artist);
+      return await withCache(`saavn:artist:${id}`, 3600, async () => {
+        const artist = await resilientCall(SAAVN_BREAKER.ARTIST, () =>
+          this.artistService.getArtistById({
+            artistId: id,
+            page: 0,
+            songCount: 20,
+            albumCount: 15,
+            sortBy: 'popularity',
+            sortOrder: 'desc'
+          })
+        );
+        return {
+          profile: this.mapArtist(artist),
+          topTracks: dedupeById((artist?.topSongs || []).map((s: any) => this.mapTrack(s))),
+          albums: (artist?.topAlbums || []).map((a: any) => this.mapAlbum(a)).filter(Boolean),
+          related: (artist?.similarArtists || []).map((a: any) => this.mapArtist(a)).filter(Boolean).slice(0, 5),
+        };
+      });
     } catch (error) {
-      logger.error(`❌ JioSaavn getArtist failed for ID ${id}:`, error);
+      logger.error(`❌ JioSaavn getArtistPage failed for ID ${id}:`, error);
       throw new SaavnUpstreamError(`JioSaavn is currently unavailable (artist ${id}).`, error);
     }
+  }
+
+  public async getArtist(id: string): Promise<any> {
+    return (await this.getArtistPage(id)).profile;
   }
 
   public async getArtistTopTracks(id: string): Promise<any[]> {
-    try {
-      const artist = await resilientCall(SAAVN_BREAKER.ARTIST, () =>
-        this.artistService.getArtistById({
-          artistId: id,
-          page: 0,
-          songCount: 20,
-          albumCount: 1,
-          sortBy: 'popularity',
-          sortOrder: 'desc'
-        })
-      );
-      return artist.topSongs ? dedupeById(artist.topSongs.map((s: any) => this.mapTrack(s))) : [];
-    } catch (error) {
-      logger.error(`❌ JioSaavn getArtistTopTracks failed for ID ${id}:`, error);
-      throw new SaavnUpstreamError(`JioSaavn is currently unavailable (artist ${id}).`, error);
-    }
+    return (await this.getArtistPage(id)).topTracks;
   }
 
   public async getArtistAlbums(id: string): Promise<any[]> {
-    try {
-      const artist = await resilientCall(SAAVN_BREAKER.ARTIST, () =>
-        this.artistService.getArtistById({
-          artistId: id,
-          page: 0,
-          songCount: 1,
-          albumCount: 15,
-          sortBy: 'popularity',
-          sortOrder: 'desc'
-        })
-      );
-      return artist.topAlbums ? artist.topAlbums.map((a: any) => this.mapAlbum(a)).filter(Boolean) : [];
-    } catch (error) {
-      logger.error(`❌ JioSaavn getArtistAlbums failed for ID ${id}:`, error);
-      throw new SaavnUpstreamError(`JioSaavn is currently unavailable (artist ${id}).`, error);
-    }
+    return (await this.getArtistPage(id)).albums;
+  }
+
+  public async getRelatedArtists(id: string): Promise<any[]> {
+    return (await this.getArtistPage(id)).related;
   }
 
   /** The artist's newest catalog songs, unmapped: release alerts read their copyright line. */
@@ -657,25 +593,6 @@ export class SaavnService {
       return page.songs ?? [];
     } catch (error) {
       logger.error(`❌ JioSaavn getArtistLatestSongs failed for ID ${id}:`, error);
-      throw new SaavnUpstreamError(`JioSaavn is currently unavailable (artist ${id}).`, error);
-    }
-  }
-
-  public async getRelatedArtists(id: string): Promise<any[]> {
-    try {
-      const artist = await resilientCall(SAAVN_BREAKER.ARTIST, () =>
-        this.artistService.getArtistById({
-          artistId: id,
-          page: 0,
-          songCount: 1,
-          albumCount: 1,
-          sortBy: 'popularity',
-          sortOrder: 'desc'
-        })
-      );
-      return artist.similarArtists ? artist.similarArtists.map((a: any) => this.mapArtist(a)).filter(Boolean).slice(0, 5) : [];
-    } catch (error) {
-      logger.error(`❌ JioSaavn getRelatedArtists failed for ID ${id}:`, error);
       throw new SaavnUpstreamError(`JioSaavn is currently unavailable (artist ${id}).`, error);
     }
   }

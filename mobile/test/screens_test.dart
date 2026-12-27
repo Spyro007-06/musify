@@ -661,6 +661,53 @@ void main() {
       await finish(tester);
     });
 
+    testWidgets('the app opens with what Home showed last, before the backend answers', (tester) async {
+      tall(tester);
+      await start(tester);
+      await finish(tester);
+
+      /// Starts the app again, with a backend that doesn't answer yet.
+      Future<Completer<void>> again({required String who}) async {
+        container = ProviderContainer(retry: (_, _) => null);
+        final wakesUp = Completer<void>();
+        backend = PageApi()
+          ..answers.addAll({...catalogue, '/music/trending': <Object>[]})
+          ..user = User({...listener, 'id': who});
+        api = backend;
+        for (final path in catalogue.keys) {
+          backend.waiting[path] = wakesUp;
+        }
+        await start(tester, path: '/home', loggedIn: false);
+        return wakesUp;
+      }
+
+      var wakesUp = await again(who: 'u1');
+      expect(find.text('More of what you like'), findsOneWidget);
+      expect(find.text('Recents'), findsOneWidget);
+      await tester.tap(find.byType(SongCard).hitTestable().first);
+      await pass(tester, 1);
+      expect((player.playing, player.waiting, player.error), (true, false, null), reason: 'without the backend');
+      wakesUp.complete();
+      await pass(tester, 1);
+      expect(container.read(remote(trendingSongs)).value, isEmpty, reason: 'the new answer took over');
+      await finish(tester);
+
+      wakesUp = await again(who: 'someone else');
+      expect(find.text('Recents'), findsNothing, reason: 'not your songs');
+      wakesUp.complete();
+      await pass(tester, 1);
+      await finish(tester);
+    });
+
+    testWidgets('logging out takes the last answers off the phone', (tester) async {
+      await start(tester);
+      expect(store.read('last-music-recently-played-page-1-limit-50')['answer'], isNotEmpty);
+      await api.logout();
+      await pass(tester, 1);
+      expect(store.read('last-music-recently-played-page-1-limit-50'), isEmpty);
+      await finish(tester);
+    });
+
     testWidgets('once there is a connection, everything that failed loads by itself', (tester) async {
       tester.view
         ..devicePixelRatio = 1

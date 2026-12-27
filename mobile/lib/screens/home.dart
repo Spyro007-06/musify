@@ -21,10 +21,6 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
-  static const _trending = '/music/trending', _hits = '/music/top-hits', _releases = '/music/new-releases';
-  // The first hundred tell enough about your taste.
-  static const _liked = '/music/liked?page=1&limit=100';
-
   @override
   void initState() {
     super.initState();
@@ -32,7 +28,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (!starting) return;
     starting = false;
     var first = true;
-    ref.listenManual(remote(_trending), (_, answer) {
+    ref.listenManual(remote(trendingSongs), (_, answer) {
       if (!first || answer.isLoading) return;
       first = false;
       final offline = answer.error is ApiError && (answer.error! as ApiError).status == 0;
@@ -44,11 +40,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final recent = Track.list(ref.watch(remote(recentSongs)).value);
-    final trending = dealt(Track.list(ref.watch(remote(_trending)).value), (t) => t.id);
-    final liked = Track.list(ref.watch(remote(_liked)).value);
-    final picks = Track.list((ref.watch(remote(recommended)).value as Json?)?['tracks']);
-    final playlists = Playlist.list(ref.watch(remote('/playlists')).value);
+    final recent = Track.list(answerOrLast(ref, recentSongs));
+    final trending = dealt(Track.list(answerOrLast(ref, trendingSongs)), (t) => t.id);
+    final liked = Track.list(answerOrLast(ref, someLiked));
+    final picks = Track.list((answerOrLast(ref, recommended) as Json?)?['tracks']);
+    final playlists = Playlist.list(answerOrLast(ref, '/playlists'));
     final soundtracks = playlists.where((p) => p.isSoundtrack);
     final recentAlbums = albumsOf(recent), likedAlbums = dealt(albumsOf(liked), (a) => a.id);
 
@@ -63,7 +59,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     final themes = _themesFor(DateTime.now().hour);
     final shelves = dealt([
-      ('hits', const _Playlists("Today's biggest hits", _hits)),
+      ('hits', const _Playlists("Today's biggest hits", topHits)),
       if (stations.isNotEmpty)
         (
           'stations',
@@ -110,7 +106,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       top: 16,
       onRefresh: () {
         ref.invalidate(remote);
-        return ref.refresh(remote(_trending).future);
+        return ref.refresh(remote(trendingSongs).future);
       },
       slivers: [
         if (ref.watch(updateReady).value ?? false) box(const _Update()),
@@ -172,7 +168,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     'Trending Now',
     subtitle: 'The most played and viral tracks this week',
     child: Fetch(
-      _trending,
+      trendingSongs,
       what: 'trending now',
       bones: const CardBones(),
       builder: (_) => trending.isEmpty
@@ -191,7 +187,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     'New Releases',
     subtitle: 'Fresh albums and singles just dropped',
     child: Fetch(
-      _releases,
+      newReleases,
       what: 'new releases',
       bones: const CardBones(),
       builder: (data) {
@@ -494,7 +490,7 @@ class _Picks extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Consumer(
     builder: (context, ref, _) {
-      final answer = ref.watch(remote(recommended)).value as Json?, basis = answer?['basis'];
+      final answer = answerOrLast(ref, recommended) as Json?, basis = answer?['basis'];
       final mood = basis == 'mood' ? answer!['mood'] : null;
       final title = mood == null ? 'More of what you like' : 'For your $mood mood';
       // Picks from your listening come with the best first.
@@ -533,9 +529,9 @@ class _Playlists extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final answer = ref.watch(remote(path));
-    final playlists = dealt(Playlist.list(answer.value), (p) => p.id).take(10);
-    if (answer.hasValue && playlists.length < 3) return const SizedBox.shrink();
+    final answer = answerOrLast(ref, path);
+    final playlists = dealt(Playlist.list(answer), (p) => p.id).take(10);
+    if (answer != null && playlists.length < 3) return const SizedBox.shrink();
     return Section(
       title,
       child: Fetch(

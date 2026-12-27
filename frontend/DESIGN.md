@@ -16,7 +16,7 @@ The player is the one place that leaves Midnight Mint: it takes its colours from
 
 ## Logo
 
-Final asset: `public/brand/musify-mark.png`. A mint waveform arranged into an M-shaped silhouette on forest charcoal. `components/layout/brand.tsx` pairs the mark with the wordmark for navigation and authentication screens. The landing page uses the larger mark, and root metadata includes it as a browser icon. Existing installable-app icon metadata is preserved.
+Final asset: `public/brand/musify-mark.png` (the original, 885 KB: the site shows `public/icons/icon-192.png`, the same mark made small). A mint waveform arranged into an M-shaped silhouette on forest charcoal. `components/layout/brand.tsx` pairs the mark with the wordmark for navigation and authentication screens. The landing page uses the larger mark, and root metadata includes it as a browser icon. Existing installable-app icon metadata is preserved.
 
 Generated with the built-in image generation tool. Final prompt:
 

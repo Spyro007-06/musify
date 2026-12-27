@@ -7,7 +7,7 @@ import { useEffect } from 'react';
 import { User } from '@/types/user';
 
 export function useCurrentUser() {
-  const { isAuthenticated, accessToken, setUser, setInitializing } = useAuthStore();
+  const { isAuthenticated, accessToken, user, setUser, setInitializing } = useAuthStore();
 
   const query = useQuery<User | null>({
     queryKey: ['currentUser', accessToken],
@@ -39,7 +39,8 @@ export function useCurrentUser() {
   }, [query.data, query.isLoading, accessToken, isAuthenticated, setUser, setInitializing]);
 
   return {
-    user: query.data || useAuthStore.getState().user,
+    // Not getState(): on a slow phone the session is back before the page has hydrated, and React then redraws all of it.
+    user: query.data || user,
     isLoading: query.isLoading,
     isError: query.isError,
     refetch: query.refetch,

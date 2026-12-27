@@ -69,7 +69,7 @@ export function useTopHits() {
   });
 }
 
-export function useMood(mood: string) {
+export function useMood(mood: string, enabled = true) {
   const { isAuthenticated, isInitializing } = useAuthStore();
   return useQuery({
     queryKey: ['music', 'mood', mood, isAuthenticated],
@@ -78,7 +78,7 @@ export function useMood(mood: string) {
       const res = await musicApi.getMood(mood);
       return res.data || [];
     },
-    enabled: !!mood && !isInitializing,
+    enabled: enabled && !!mood && !isInitializing,
     staleTime: 1000 * 60 * 15,
   });
 }

@@ -36,15 +36,37 @@ String lastSearch = '';
 
 /// The answer to `GET path`, for all screens that show it.
 final remote = FutureProvider.autoDispose.family<Object?, String>((ref, path) async {
-  final keep = _keep(ref);
+  final keep = _keep(ref), who = api.user?.id;
   try {
     final url = Uri.parse(path);
-    return await api.get(url.path, url.hasQuery ? url.queryParameters : null);
+    final answer = await api.get(url.path, url.hasQuery ? url.queryParameters : null);
+    if (_kept.contains(path) && who != null && who == api.user?.id) {
+      unawaited(store.write(_file(path), {'who': who, 'answer': answer}));
+    }
+    return answer;
   } catch (_) {
     _askAgain(ref, keep);
     rethrow;
   }
 });
+
+/// The songs at the top of Home. Their last answers stay on the phone, so the app opens with them instead of with grey
+/// shapes, however long the backend takes.
+const trendingSongs = '/music/trending', topHits = '/music/top-hits', newReleases = '/music/new-releases';
+
+/// The first hundred tell enough about your taste.
+const someLiked = '/music/liked?page=1&limit=100';
+const _kept = [trendingSongs, topHits, newReleases, someLiked, recentSongs, recommended, '/playlists'];
+String _file(String path) => 'last${path.replaceAll(RegExp(r'\W+'), '-')}';
+
+final _last = Provider.autoDispose.family<Object?, String>((ref, path) {
+  if (!_kept.contains(path)) return null;
+  final saved = store.read(_file(path));
+  return saved['who'] == api.user?.id ? saved['answer'] : null;
+});
+
+/// The answer to `GET path`. Until it comes, or when it doesn't, the one from last time.
+Object? answerOrLast(WidgetRef ref, String path) => ref.watch(remote(path)).value ?? ref.watch(_last(path));
 
 /// All liked songs, newest first. The first hundred show while the rest loads.
 final likedSongs = StreamProvider.autoDispose<List<Track>>((ref) async* {
@@ -189,6 +211,9 @@ void wire() {
     if (leaving) {
       player.clear();
       unawaited(forgetSong());
+      for (final path in _kept) {
+        unawaited(store.write(_file(path), {}));
+      }
       // Your own pages ask for a login again. Not after a login: the router's answer comes late, and would bring back
       // the form that has just closed.
       router.refresh();

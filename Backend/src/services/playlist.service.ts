@@ -148,8 +148,9 @@ export class PlaylistService {
     });
 
     if (!playlist) {
-      // Not one of ours: home-page rows link straight to JioSaavn editorial playlists.
-      const saavnPlaylist = await this.saavn.getPlaylist(playlistId);
+      // Not one of ours: home-page rows link straight to JioSaavn editorial playlists. Those have numbers for ids;
+      // asked for anything else (a deleted playlist, say), JioSaavn's answer looks like an outage.
+      const saavnPlaylist = /^\d+$/.test(playlistId) ? await this.saavn.getPlaylist(playlistId) : null;
       if (!saavnPlaylist) throw ApiError.notFound(ERROR_MESSAGES.PLAYLIST_NOT_FOUND);
       return { ...saavnPlaylist, tracks: await MusicService.populateLikes(saavnPlaylist.tracks, userId) };
     }

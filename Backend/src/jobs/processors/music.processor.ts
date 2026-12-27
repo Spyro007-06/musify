@@ -21,7 +21,7 @@ const MAX_TRACK_IDS_PER_JOB = 200;
  * metadata to Postgres — tracks are always identified by trackId and
  * resolved live from Saavn (see services/recommendation/engine.ts's own
  * fetchTrackMetadata) — so "processing" here means populating the Redis
- * cache-aside layer (SaavnService.getTracksCached) rather than writing rows,
+ * cache-aside layer (SaavnService.getTracks) rather than writing rows,
  * which is the same shape of gain a real metadata-processing task would
  * give for something like a freshly created/imported playlist: the first
  * open right after doesn't pay Saavn's live-lookup latency per track.
@@ -43,7 +43,7 @@ export async function processMusicMetadata(job: Job<ProcessMusicMetadataData>): 
 
   try {
     const saavn = SaavnService.getInstance();
-    const resolved = await saavn.getTracksCached(trackIds);
+    const resolved = await saavn.getTracks(trackIds);
 
     logger.info(`[job:processMusicMetadata] completed — resolved ${resolved.length}/${trackIds.length} track(s), jobId=${job.id}`);
 

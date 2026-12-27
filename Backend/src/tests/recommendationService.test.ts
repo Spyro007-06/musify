@@ -426,6 +426,22 @@ describe('getCandidatePool — learned signals', () => {
     expect(pool.map((t: any) => t.id).sort()).toEqual(['model-pick', 'top-455663', 'top-459320']);
     expect(saavnMock.search.mock.calls).toEqual([['Anirudh']]);
   });
+
+  it('keeps the other sources when one fails, and looks for songs only behind past searches', async () => {
+    mockCandidatePoolDeps();
+    prismaMock.likedTrack.findMany.mockResolvedValue([{ trackId: 'liked' } as any]);
+    saavnMock.getTracks.mockRejectedValue(new Error('upstream down'));
+    prismaMock.searchHistory.findMany.mockResolvedValue([{ query: 'rain songs' }, { query: 'broken' }] as any);
+    saavnMock.getRecommendationsByGenres.mockImplementation(async ([query]: string[]) => {
+      if (query === 'broken') throw new Error('upstream down');
+      return [track({ id: 'searched' })];
+    });
+
+    const pool = await svc.getCandidatePool('user-1');
+
+    expect(pool.map((t: any) => t.id)).toEqual(['searched']);
+    expect(saavnMock.search).not.toHaveBeenCalled();
+  });
 });
 
 describe('getCandidatePool — favourite genres', () => {

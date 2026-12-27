@@ -61,8 +61,6 @@ export default function PlaylistDetailPage({ params }: PlaylistPageProps) {
   const goBack = useGoBack(isAuthenticated ? '/library/playlists' : '/');
   const playFrom = usePlayerStore((s) => s.playFrom);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
 
   const { data: playlist, isLoading, isError, error, refetch } = usePlaylist(playlistId);
   const removeTrackMutation = useRemoveTrackFromPlaylist();
@@ -116,8 +114,7 @@ export default function PlaylistDetailPage({ params }: PlaylistPageProps) {
   );
 
   // Check if current playing track belongs to this playlist
-  const isCollectionPlaying =
-    isPlaying && currentTrack && tracks.some((t) => t.id === currentTrack.id);
+  const isCollectionPlaying = usePlayerStore((s) => s.isPlaying && tracks.some((t) => t.id === s.currentTrack?.id));
 
   // Calculate total duration
   const totalDurationSeconds = React.useMemo(() => {

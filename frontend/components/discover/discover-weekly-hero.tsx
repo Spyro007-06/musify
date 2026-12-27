@@ -25,8 +25,7 @@ export function DiscoverWeeklyHero({
   className,
 }: DiscoverWeeklyHeroProps) {
   const playFrom = usePlayerStore((s) => s.playFrom);
-  const currentTrack = usePlayerStore((s) => s.currentTrack);
-  const isPlaying = usePlayerStore((s) => s.isPlaying);
+  const playingId = usePlayerStore((s) => (s.isPlaying ? s.currentTrack?.id : undefined));
 
   const hasTracks = tracks && tracks.length > 0;
   const leadTrack = hasTracks ? tracks[0] : null;
@@ -189,7 +188,7 @@ export function DiscoverWeeklyHero({
 
             <div className="space-y-1">
               {tracks.slice(0, 3).map((track, idx) => {
-                const isThisTrackPlaying = currentTrack?.id === track.id && isPlaying;
+                const isThisTrackPlaying = playingId === track.id;
 
                 return (
                   <div
