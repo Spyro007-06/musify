@@ -288,7 +288,6 @@ void main() {
     await pass(tester, 1);
   }
 
-  /// The songs on the page, as they are listed.
   /// What the app asks Android itself for.
   List<MethodCall> listenToPhone(WidgetTester tester) {
     const phone = MethodChannel('musify/phone');
@@ -298,6 +297,7 @@ void main() {
     return calls;
   }
 
+  /// The songs on the page, as they are listed.
   List<String> listed(WidgetTester tester) => [
     for (final row in tester.widgetList<SongRow>(find.byType(SongRow))) row.track.id,
   ];
@@ -794,6 +794,20 @@ void main() {
       expect([for (final r in recents) '${r['type']} ${r['id']}'].take(3), ['album s5', 'song s5', 'song s13']);
       expect(recents, hasLength(12));
     });
+  });
+
+  testWidgets('albums and artists are shared as their page on the website', (tester) async {
+    await start(tester, path: '/albums/al1');
+    final phone = listenToPhone(tester);
+    await tap(tester, find.bySemanticsLabel('Share album'));
+    open('/artists/a1');
+    await pass(tester, 1);
+    await tap(tester, find.bySemanticsLabel('Share artist'));
+    expect(
+      [for (final call in phone) '${call.arguments}'.split('\n').last],
+      ['$website/albums/al1', '$website/artists/a1'],
+    );
+    await finish(tester);
   });
 
   group('playlists of your own:', () {
