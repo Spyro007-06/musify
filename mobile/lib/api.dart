@@ -13,7 +13,7 @@ const apiAddress = String.fromEnvironment('API', defaultValue: 'https://musify-a
 final website = Uri.parse(apiAddress).origin;
 
 /// This app's version, as in pubspec.yaml.
-const version = '0.2.1';
+const version = '0.3.0';
 
 class ApiError implements Exception {
   const ApiError(this.status, this.message);
