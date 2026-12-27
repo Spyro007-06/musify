@@ -23,8 +23,8 @@ export function AndroidAppSetting() {
       </div>
       <p className="text-xs text-neutral-400 leading-relaxed">
         Open the downloaded file and let your browser install apps when Android asks. Needs Android 8 or newer. Log in
-        again in the app, and save the songs again that you want offline. It is a beta: you still make and share
-        playlists here on the website.
+        again in the app, and save the songs again that you want offline. It is a beta: some things, such as Listen
+        Together, are still only here on the website.
       </p>
     </div>
   );
