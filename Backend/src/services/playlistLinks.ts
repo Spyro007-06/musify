@@ -302,8 +302,11 @@ async function readYouTube(url: URL) {
   // youtube.com/playlist?list=…, music.youtube.com/playlist?list=…, or a video played from a playlist.
   const list = url.searchParams.get('list');
   if (!list || !/^[A-Za-z0-9_-]+$/.test(list)) throw ApiError.badRequest('That is not a YouTube playlist link.');
-  const { body } = await fetchFrom(`https://www.youtube.com/playlist?list=${list}&hl=en`, /(^|\.)youtube\.com$/);
-  const playlist = parseYouTubePlaylist(body);
+  const read = async () =>
+    parseYouTubePlaylist((await fetchFrom(`https://www.youtube.com/playlist?list=${list}&hl=en`, /(^|\.)youtube\.com$/)).body);
+  let playlist = await read();
+  // Now and then YouTube sends the page without its songs. The next try has them.
+  if (!playlist?.tracks.length) playlist = await read();
   if (!playlist) throw ApiError.unprocessable('Could not read that YouTube playlist. Is it public?');
   return playlist;
 }

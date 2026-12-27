@@ -208,7 +208,7 @@ traffic level.
 | Signup/login suddenly all failing | Supabase Auth outage, `SUPABASE_*` secrets rotated without updating this service, or a JWT-verification regression (see the 2026-09-16 incident) | The "Auth smoke test" workflow (below) should catch this within ~15 minutes and alert via Sentry; check Supabase status page; verify env vars match the current Supabase project |
 | 429 responses under normal-looking load | Rate limit defaults too low for real traffic | Tune `RATE_LIMIT_MAX`/`RATE_LIMIT_WINDOW_MS`/`AUTH_RATE_LIMIT_MAX` — load-test first |
 | Errors not showing up anywhere but logs | `SENTRY_DSN` unset | Set it if you want alerting beyond log-scraping — see `.env.example` |
-| `POST /api/playlists/import/screenshot` returns 503 | `GEMINI_API_KEY` unset | Set it on the Render service; free key at https://aistudio.google.com/apikey |
+| `POST /api/playlists/import/screenshot` returns 501 | `GEMINI_API_KEY` unset | Set it on the Render service; free key at https://aistudio.google.com/apikey |
 | `POST /api/playlists/import/screenshot` returns 502 | Gemini rejected the call (bad key, quota) or replied with unreadable JSON | Check the `Screenshot import: Gemini returned …` warn log for the status and message |
 
 ## Error tracking (Sentry)

@@ -177,12 +177,14 @@ export class SpotifyImportService {
     return pooled(tracks, async (t) => {
       if (t.saavnId) return { id: t.saavnId }; // a JioSaavn link: already in our catalog
       const title = cleanTitle(t.title);
-      return this.saavn.findSongByDuration(
+      const hit = await this.saavn.findSongByDuration(
         `${title.replace(/…$/, '')} ${t.artist}`.trim(),
         t.durationSec ?? 0,
         t.looseArtist ? undefined : t.artist,
         title
       );
+      // YouTube has "Song - Artist" as well as "Artist - Song". Read the other way around, both have to fit.
+      return hit || !t.looseArtist || !t.artist ? hit : this.saavn.findSongByDuration(`${t.artist} ${title}`, 0, title, t.artist);
     });
   }
 
